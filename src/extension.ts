@@ -1,26 +1,80 @@
-// The module 'vscode' contains the VS Code extensibility API
-// Import the module and reference it with the alias vscode in your code below
 import * as vscode from 'vscode';
+import { ChangedFilesView } from './changedFilesView';
+import { RedDecorations } from './decorations';
+import { GhostProvider } from './ghostProvider';
+import { goToNextSpot, openFile } from './navigation';
+import { NewlineHint } from './newlineHint';
+import { NextWordCompletion } from './nextWordCompletion';
+import { PracticeMode } from './practiceMode';
+import { EndChoice, Session } from './session';
+import { TargetView } from './targetView';
 
-// This method is called when your extension is activated
-// Your extension is activated the very first time the command is executed
-export function activate(context: vscode.ExtensionContext) {
-
-	// Use the console to output diagnostic information (console.log) and errors (console.error)
-	// This line of code will only be executed once when your extension is activated
-	console.log('Congratulations, your extension "type-along" is now active!');
-
-	// The command has been defined in the package.json file
-	// Now provide the implementation of the command with registerCommand
-	// The commandId parameter must match the command field in package.json
-	const disposable = vscode.commands.registerCommand('type-along.helloWorld', () => {
-		// The code you place here will be executed every time your command is executed
-		// Display a message box to the user
-		vscode.window.showInformationMessage('Hello World from Type Along!');
-	});
-
-	context.subscriptions.push(disposable);
+/** 통합 테스트가 확장 내부 상태를 읽는 통로. */
+export interface TypeAlongApi {
+	session: Session;
+	ghost: GhostProvider;
+	decorations: RedDecorations;
 }
 
-// This method is called when your extension is deactivated
+export function activate(context: vscode.ExtensionContext): TypeAlongApi {
+	const session = new Session();
+	const view = new ChangedFilesView(session);
+	const decorations = new RedDecorations(session);
+	const ghost = new GhostProvider(session);
+	const practice = new PracticeMode(context.workspaceState);
+	const targetView = new TargetView(session);
+	context.subscriptions.push(
+		session,
+		view,
+		decorations,
+		targetView,
+		new NewlineHint(session),
+		vscode.window.createTreeView('typeAlong.files', { treeDataProvider: view }),
+		vscode.languages.registerInlineCompletionItemProvider({ scheme: 'file' }, ghost),
+		vscode.languages.registerCompletionItemProvider({ scheme: 'file' }, new NextWordCompletion(session), '.'),
+		session.onDidChangeActive((active) => report(active ? practice.enter() : practice.leave())),
+		register('typeAlong.setBase', () => withFolder((folder) => session.setBase(folder))),
+		register('typeAlong.start', (options?: { confirm?: boolean }) => withFolder(async (folder) => {
+			await session.start(folder, options?.confirm ?? true);
+			if (session.isActive) {
+				await vscode.commands.executeCommand('typeAlong.files.focus');
+			}
+		})),
+		register('typeAlong.nextSpot', () => goToNextSpot(session)),
+		register('typeAlong.end', (options?: { choice?: EndChoice }) => session.end(options?.choice)),
+		register('typeAlong.openFile', (file: string) => openFile(session, file)),
+		register('typeAlong.showTarget', (resource?: unknown) => targetView.show(resource)),
+	);
+	const folder = workspaceFolder();
+	if (folder) {
+		report(session.resume(folder));
+	}
+	return { session, ghost, decorations };
+}
+
 export function deactivate() {}
+
+function register<Args extends unknown[]>(command: string, handler: (...args: Args) => Promise<void>): vscode.Disposable {
+	return vscode.commands.registerCommand(command, (...args: Args) => report(handler(...args)));
+}
+
+async function report(task: Promise<void>): Promise<void> {
+	try {
+		await task;
+	} catch (error) {
+		vscode.window.showErrorMessage(`Type Along: ${error instanceof Error ? error.message : String(error)}`);
+	}
+}
+
+async function withFolder(action: (folder: string) => Promise<void>): Promise<void> {
+	const folder = workspaceFolder();
+	if (!folder) {
+		vscode.window.showWarningMessage('폴더를 먼저 여세요. 따라치기는 git 저장소 폴더에서 동작해요.');
+		return;
+	}
+	await action(folder);
+}
+
+function workspaceFolder(): string | undefined {
+	return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+}

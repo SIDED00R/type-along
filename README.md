@@ -1,71 +1,58 @@
-# type-along README
+# Type Along
 
-This is the README for your extension "type-along". After writing up a brief description, we recommend including the following sections.
+LLM이 만들거나 고친 코드를 VS Code에서 회색 글자로 보며 직접 따라 쳐서 손에 익히는 확장입니다. git 저장소 안의 텍스트 파일이면 언어와 상관없이 쓸 수 있습니다.
 
-## Features
+## 쓰는 법
 
-Describe specific features of your extension including screenshots of your extension in action. Image paths are relative to this README file.
+1. LLM에게 일을 시키기 전에 커밋합니다. 마지막 커밋이 기준점이 됩니다. 커밋 없이 지금 상태를 기준점으로 잡으려면 `Type Along: 기준점 잡기`를 실행합니다.
+2. Claude Code 같은 도구로 파일을 만들고 고칩니다. 확장은 파일 변화만 보므로 어떤 LLM이든 상관없습니다.
+3. `Type Along: 따라치기 시작`을 실행합니다. 바뀐 파일 목록을 보고 되돌리기를 누르면 LLM 결과는 git에 보관되고, 바뀐 파일은 기준점 내용으로, 새 파일은 빈 파일로 돌아갑니다.
+4. 탐색기의 따라치기 목록에서 파일을 누르면 첫 칠 곳으로 커서가 가고, 다음 칠 코드가 회색 글자로 보입니다.
+5. 회색 글자를 보며 칩니다. 정답에 없는 글자는 빨간 배경으로 남고, LLM이 지운 줄도 빨갛게 보입니다. 회색 글자가 보이지 않으면 `Alt+F5`로 다음 칠 곳에 갑니다.
+   자동완성 목록이 뜨면 정답의 다음 단어가 `따라치기` 표시와 함께 골라져 있어서 `Tab`이나 `Enter`로 받을 수 있습니다.
+   LLM 버전 전체를 보려면 편집기 제목 줄 오른쪽의 눈 모양 아이콘(LLM 버전 옆에 보기)을 누릅니다. 옆 창에 읽기 전용으로 열리고 커서는 치던 자리에 남습니다.
+6. 파일 내용이 LLM 버전과 같아지면 목록에 완료가 붙습니다.
+7. `Type Along: 세션 끝내기`로 마칩니다. 다 치지 못한 파일을 LLM 버전으로 채울지, 친 상태로 둘지 고릅니다. 열어 둔 LLM 버전 탭은 닫힙니다.
+   친 상태로 두면 LLM 버전은 안내되는 커밋으로 되살릴 수 있습니다. 이 커밋은 가리키는 ref가 없어서 2주가 지나면 `git gc`가 지울 수 있습니다.
 
-For example if there is an image subfolder under your extension project workspace:
+끝내지 않은 세션이 있으면 VS Code를 다시 열 때 이어서 열리고, `Type Along: 따라치기 시작`도 새로 시작하지 않고 그 세션을 엽니다.
 
-\!\[feature X\]\(images/feature-x.png\)
+## 명령과 단축키
 
-> Tip: Many popular extensions utilize animations. This is an excellent way to show off your extension! We recommend short, focused animations that are easy to follow.
+- `Type Along: 기준점 잡기`: 커밋하지 않은 지금 상태를 기준점으로 잡습니다.
+- `Type Along: 따라치기 시작`: LLM 결과를 보관하고 바뀐 파일을 기준점으로 되돌립니다.
+- `Type Along: 다음 칠 곳` (`Alt+F5`): 커서 뒤 다음 칠 곳으로 갑니다. 파일 끝이면 처음으로 돌아갑니다.
+- `Type Along: LLM 버전 옆에 보기`: 지금 편집기 파일의 LLM 버전 전체를 옆 창에 엽니다. 추가되거나 수정된 파일을 열면 편집기 제목 줄에 눈 모양 아이콘으로도 보입니다.
+- `Type Along: 세션 끝내기`: 보관한 ref를 지우고 세션을 마칩니다.
 
-## Requirements
+연습 중에는 `Tab`과 `Ctrl+→`가 회색 글자를 받지 않고 원래 동작(들여쓰기, 단어 끝으로 이동)을 합니다. 자동완성 목록이 열려 있을 때 `Tab`은 목록 항목을 고릅니다.
 
-If you have any requirements or dependencies, add a section describing those and how to install and configure them.
+## 설정
 
-## Extension Settings
+- `typeAlong.ghostLines` (기본 5): 커서 줄의 나머지 뒤에 회색 글자로 미리 보여 줄 줄 수입니다.
+- `typeAlong.allowTabAccept` (기본 false): 켜면 연습 중에도 `Tab`과 `Ctrl+→`로 회색 글자를 받을 수 있습니다.
 
-Include if your extension adds any VS Code settings through the `contributes.configuration` extension point.
+## 판정 규칙
 
-For example:
+- 문서 전체를 LLM 버전과 비교합니다. 자동완성, 괄호 자동 닫기, 붙여넣기로 들어간 글자도 같은 규칙으로 판정합니다.
+- 줄바꿈은 LF로 맞추고, 파일 끝 줄바꿈 하나와 파일 맨 앞 UTF-8 BOM은 차이로 보지 않습니다.
+- 하위 git 저장소, 심볼릭 링크, 바이너리 파일은 따라칠 파일에서 뺍니다.
+- 커서 줄에서 줄 시작부터 커서까지가 공백뿐이면, 그 공백 안에 다 들어가는 빨강은 자동 들여쓰기로 보고 칠하지 않습니다. 들여쓰기가 정답과 다르면 내용을 치기 시작할 때 남는 들여쓰기만 빨갛게 보입니다.
+- 줄바꿈만 더 쳐야 하는 자리에서는 커서 뒤에 회색 ↵가 보입니다.
 
-This extension contributes the following settings:
+## 알아 둘 점
 
-* `myExtension.enable`: Enable/disable this extension.
-* `myExtension.thing`: Set to `blah` to do something.
+- git 저장소가 필요합니다. 타수나 정확도 같은 기록은 남기지 않습니다.
+- VS Code 기본 설정에서는 회색 글자가 떠 있는 동안 단어를 칠 때 자동완성 목록이 저절로 뜨지 않습니다(`editor.quickSuggestions`의 `other` 기본값이 `offWhenInlineCompletions`). `.`을 친 뒤 정답이 단어로 이어지는 자리에서는 뜹니다. `Ctrl+Space`로 열면 `Tab`으로 고를 수 있습니다. 평소처럼 저절로 뜨게 하려면 사용자 설정에 `"editor.quickSuggestions": { "other": "on", "comments": "off", "strings": "off" }`를 넣습니다.
+- Copilot 인라인 제안이 켜져 있고 GitHub에 로그인돼 있으면, 시작할 때 이 작업 영역에서 끌지 묻습니다. 끈 설정은 세션이 끝나면 원래 값으로 돌아갑니다.
+- 괄호나 따옴표를 치면 VS Code가 자동으로 닫은 글자는 회색 글자에 가려 보이지 않습니다. 회색 글자대로 끝까지 치면 그 글자 위로 지나갑니다.
+- 자동완성 목록이 열려 있으면 VS Code는 목록에서 고른 항목과 이어지는 회색 글자만 보여 줍니다. 다른 항목을 고르면 회색 글자가 잠시 사라집니다.
+- 새 파일은 VS Code의 들여쓰기 설정을 따릅니다. LLM 코드의 들여쓰기와 다르면 자동 들여쓰기로 들어간 공백이 빨갛게 보일 수 있습니다.
 
-## Known Issues
+## 개발
 
-Calling out known issues can help limit users opening duplicate issues against your extension.
-
-## Release Notes
-
-Users appreciate release notes as you update your extension.
-
-### 1.0.0
-
-Initial release of ...
-
-### 1.0.1
-
-Fixed issue #.
-
-### 1.1.0
-
-Added features X, Y, and Z.
-
----
-
-## Following extension guidelines
-
-Ensure that you've read through the extensions guidelines and follow the best practices for creating your extension.
-
-* [Extension Guidelines](https://code.visualstudio.com/api/references/extension-guidelines)
-
-## Working with Markdown
-
-You can author your README using Visual Studio Code. Here are some useful editor keyboard shortcuts:
-
-* Split the editor (`Cmd+\` on macOS or `Ctrl+\` on Windows and Linux).
-* Toggle preview (`Shift+Cmd+V` on macOS or `Shift+Ctrl+V` on Windows and Linux).
-* Press `Ctrl+Space` (Windows, Linux, macOS) to see a list of Markdown snippets.
-
-## For more information
-
-* [Visual Studio Code's Markdown Support](http://code.visualstudio.com/docs/languages/markdown)
-* [Markdown Syntax Reference](https://help.github.com/articles/markdown-basics/)
-
-**Enjoy!**
+- `npm run compile`, `npm run lint`
+- `npm run test:unit`: 판정 로직(`src/aligner.ts`) 단위 테스트를 VS Code 없이 돌립니다.
+- `npm test`: 단위 테스트 뒤에 VS Code를 내려받아 띄우는 통합 테스트를 돌립니다.
+- F5: 확장 개발 창을 띄웁니다.
+- `npx @vscode/vsce package`: `.vsix`를 만듭니다.

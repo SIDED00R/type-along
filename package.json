@@ -3,21 +3,137 @@
   "displayName": "Type Along",
   "description": "LLM이 만들거나 고친 코드를 회색 글자로 보며 따라 치는 연습 확장",
   "version": "0.0.1",
+  "publisher": "local",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SIDED00R/type-along.git"
+  },
   "engines": {
     "vscode": "^1.146.0"
   },
   "categories": [
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
       {
-        "command": "type-along.helloWorld",
-        "title": "Hello World"
+        "command": "typeAlong.setBase",
+        "title": "기준점 잡기",
+        "category": "Type Along"
+      },
+      {
+        "command": "typeAlong.start",
+        "title": "따라치기 시작",
+        "category": "Type Along",
+        "icon": "$(play)"
+      },
+      {
+        "command": "typeAlong.nextSpot",
+        "title": "다음 칠 곳",
+        "category": "Type Along"
+      },
+      {
+        "command": "typeAlong.end",
+        "title": "세션 끝내기",
+        "category": "Type Along",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "typeAlong.openFile",
+        "title": "파일 열기",
+        "category": "Type Along"
+      },
+      {
+        "command": "typeAlong.showTarget",
+        "title": "LLM 버전 옆에 보기",
+        "category": "Type Along",
+        "icon": "$(eye)"
       }
-    ]
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "typeAlong.openFile",
+          "when": "false"
+        },
+        {
+          "command": "typeAlong.showTarget",
+          "when": "typeAlong.practicing"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "typeAlong.showTarget",
+          "when": "resourcePath in typeAlong.targetPaths",
+          "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "typeAlong.start",
+          "when": "view == typeAlong.files && !typeAlong.practicing",
+          "group": "navigation"
+        },
+        {
+          "command": "typeAlong.end",
+          "when": "view == typeAlong.files && typeAlong.practicing",
+          "group": "navigation"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "typeAlong.files",
+          "name": "따라치기"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "typeAlong.files",
+        "contents": "따라칠 파일이 없어요. LLM에게 일을 시키기 전에 커밋하거나 기준점을 잡아 두고, 작업이 끝나면 따라치기를 시작하세요.\n[따라치기 시작](command:typeAlong.start)\n[기준점 잡기](command:typeAlong.setBase)",
+        "when": "!typeAlong.practicing"
+      }
+    ],
+    "keybindings": [
+      {
+        "key": "tab",
+        "command": "tab",
+        "when": "editorTextFocus && typeAlong.practicing && inlineSuggestionVisible && !suggestWidgetVisible && !editorTabMovesFocus && !config.typeAlong.allowTabAccept"
+      },
+      {
+        "key": "ctrl+right",
+        "command": "cursorWordEndRight",
+        "when": "editorTextFocus && typeAlong.practicing && inlineSuggestionVisible && !config.typeAlong.allowTabAccept"
+      },
+      {
+        "key": "alt+f5",
+        "command": "typeAlong.nextSpot",
+        "when": "editorTextFocus && typeAlong.practicing"
+      }
+    ],
+    "configuration": {
+      "title": "Type Along",
+      "properties": {
+        "typeAlong.ghostLines": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 0,
+          "description": "커서 줄의 나머지 뒤에 회색 글자로 미리 보여 줄 줄 수"
+        },
+        "typeAlong.allowTabAccept": {
+          "type": "boolean",
+          "default": false,
+          "description": "연습 중에도 Tab과 Ctrl+→로 회색 글자를 받을 수 있게 한다"
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
@@ -25,7 +141,8 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
-    "test": "vscode-test"
+    "test:unit": "mocha --ui tdd out/test/aligner.test.js out/test/git.test.js",
+    "test": "npm run test:unit && vscode-test"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -34,6 +151,7 @@
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.0.0",
     "eslint": "^10.5.0",
+    "mocha": "^12.0.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.61.1"
   },
