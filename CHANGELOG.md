@@ -1,9 +1,14 @@
-# Change Log
+# 변경 기록
 
-All notable changes to the "type-along" extension will be documented in this file.
+## 0.1.0
 
-Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
+첫 공개 버전입니다.
 
-## [Unreleased]
-
-- Initial release
+- LLM이 고친 파일을 고치기 전으로 되돌리고, LLM 코드를 회색 글자로 보여 주며 따라 치게 합니다.
+- 틀린 글자와 LLM이 지운 줄을 빨갛게 표시합니다.
+- 다음에 칠 코드를 5줄까지 미리 보여 줍니다(`typeAlong.ghostLines`).
+- LLM 코드 전체를 옆 창에 읽기 전용으로 엽니다.
+- 자동완성 목록 맨 위에 다음에 칠 단어를 골라 둡니다.
+- `Alt+F5`로 다음 칠 곳으로 갑니다.
+- 세션을 끝낼 때 다 못 친 파일을 LLM 코드로 채우거나 친 그대로 둘 수 있습니다.
+- VS Code를 다시 열면 끝내지 않은 세션을 이어서 엽니다.

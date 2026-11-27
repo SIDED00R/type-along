@@ -2,8 +2,9 @@
   "name": "type-along",
   "displayName": "Type Along",
   "description": "LLM이 만들거나 고친 코드를 회색 글자로 보며 따라 치는 연습 확장",
-  "version": "0.0.1",
-  "publisher": "local",
+  "version": "0.1.0",
+  "publisher": "sided00r",
+  "icon": "images/icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -18,6 +19,11 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
   "main": "./out/extension.js",
   "contributes": {
     "commands": [

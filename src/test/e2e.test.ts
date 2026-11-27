@@ -33,7 +33,7 @@ function sleep(milliseconds: number): Promise<void> {
 }
 
 async function typeAlong(): Promise<TypeAlongApi> {
-	const extension = vscode.extensions.getExtension<TypeAlongApi>('local.type-along');
+	const extension = vscode.extensions.getExtension<TypeAlongApi>('sided00r.type-along');
 	assert.ok(extension, '확장을 찾지 못함');
 	return extension.activate();
 }
