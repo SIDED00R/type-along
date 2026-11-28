@@ -1,8 +1,10 @@
 import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { align, matchFinalNewline, normalizeLineEndings, offsetAt, Op, spots } from './aligner';
+import { align, matchFinalNewline, normalizeLineEndings, offsetAt, Op } from './aligner';
+import { commentRanges } from './comments';
 import * as git from './git';
+import { practiceOf } from './practice';
 import * as storage from './storage';
 import { Targets, withoutByteOrderMark } from './targets';
 
@@ -15,11 +17,17 @@ export interface Alignment {
 	ops: Op[];
 	/** diff 를 계산할 때 준 커서의 문서 위치. */
 	cursor: number | undefined;
+	/** 문서와 정답의 주석 범위. */
+	docComments: Array<[number, number]>;
+	targetComments: Array<[number, number]>;
 }
 
 export interface FileProgress {
 	done: boolean;
-	/** 아직 칠 곳의 수. 삭제된 파일은 파일이 남아 있으면 1이다. */
+	/**
+	 * 아직 칠 곳의 수. 주석만 다른 곳은 빼고 세되, 빼고 나서 칠 곳이 없는데 완료가 아니면 함께 센다.
+	 * 삭제된 파일은 파일이 남아 있으면 1이다.
+	 */
 	remaining: number;
 }
 
@@ -341,7 +349,9 @@ export class Session implements vscode.Disposable {
 			return cached.alignment;
 		}
 		const target = matchFinalNewline(this.active.targets.text(file.path), doc);
-		const alignment = { file, doc, target, ops: align(doc, target, cursor), cursor };
+		const docComments = sameVersion ? cached.alignment.docComments : commentRanges(doc, file.path);
+		const targetComments = sameVersion ? cached.alignment.targetComments : commentRanges(target, file.path);
+		const alignment = { file, doc, target, ops: align(doc, target, cursor), cursor, docComments, targetComments };
 		this.alignments.set(key, { version: document.version, alignment });
 		return alignment;
 	}
@@ -360,8 +370,8 @@ export class Session implements vscode.Disposable {
 		if (!alignment) {
 			return { done: false, remaining: 0 };
 		}
-		const done = alignment.doc === alignment.target;
-		return { done, remaining: done ? 0 : spots(alignment.doc, alignment.ops).length };
+		const practice = practiceOf(alignment);
+		return { done: practice.done, remaining: practice.spots.length };
 	}
 
 	private alignDisk(file: git.ChangedFile, uri: vscode.Uri): Alignment | undefined {
@@ -371,7 +381,15 @@ export class Session implements vscode.Disposable {
 		const text = existsSync(uri.fsPath) ? readFileSync(uri.fsPath, 'utf8') : '';
 		const doc = normalizeLineEndings(withoutByteOrderMark(text));
 		const target = matchFinalNewline(this.active.targets.text(file.path), doc);
-		return { file, doc, target, ops: align(doc, target), cursor: undefined };
+		return {
+			file,
+			doc,
+			target,
+			ops: align(doc, target),
+			cursor: undefined,
+			docComments: commentRanges(doc, file.path),
+			targetComments: commentRanges(target, file.path),
+		};
 	}
 
 	private openDocument(uri: vscode.Uri): vscode.TextDocument | undefined {

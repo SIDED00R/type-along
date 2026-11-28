@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
-import { nextSpot, positionAt, spots } from './aligner';
+import { nextSpot, positionAt } from './aligner';
+import { practiceOf } from './practice';
 import { Session } from './session';
 
 /** 목록에서 고른 파일을 열고 첫 칠 곳으로 커서를 옮긴다. */
@@ -16,7 +17,7 @@ export async function openFile(session: Session, relativePath: string): Promise<
 	}
 	const editor = await vscode.window.showTextDocument(uri, { preview: false });
 	const alignment = session.alignmentFor(editor.document);
-	const first = alignment && spots(alignment.doc, alignment.ops)[0];
+	const first = alignment && practiceOf(alignment).spots[0];
 	if (alignment && first !== undefined) {
 		await moveCursor(editor, alignment.doc, first);
 	}
@@ -30,7 +31,7 @@ export async function goToNextSpot(session: Session): Promise<void> {
 		vscode.window.showInformationMessage('따라치기 목록의 파일을 연 뒤 실행하세요.');
 		return;
 	}
-	const spot = nextSpot(alignment.doc, alignment.ops, alignment.cursor);
+	const spot = nextSpot(practiceOf(alignment).spots, alignment.cursor);
 	if (spot !== undefined) {
 		await moveCursor(editor, alignment.doc, spot);
 		return;

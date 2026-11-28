@@ -600,31 +600,45 @@ function clipLines(text: string, extraLines: number): string {
 	return text.slice(0, newline);
 }
 
+/** 칠 곳으로 세지 않을 조각인지 가린다. targetStart 는 그 조각이 시작하는 정답 위치다. */
+export type OptionalEdit = (op: Op, targetStart: number) => boolean;
+
 /**
  * 아직 칠 곳의 문서 위치 목록. 붙어 있는 delete 와 insert 는 한 곳으로 센다.
  * 줄 시작에 줄을 통째로 넣는 insert 는 앞 줄 끝을 칠 곳으로 삼는다.
+ * optional 이 참인 조각은 세지 않고, 붙어 있는 delete 와 insert 는 둘 다 참일 때만 뺀다.
  */
-export function spots(doc: string, ops: Op[]): number[] {
+export function spots(doc: string, ops: Op[], optional?: OptionalEdit): number[] {
 	const result: number[] = [];
+	let targetOffset = 0;
 	for (let index = 0; index < ops.length; index++) {
 		const op = ops[index];
-		if (op.kind === 'delete') {
-			result.push(op.start);
+		if (op.kind === 'equal') {
+			targetOffset += op.end - op.start;
+		} else if (op.kind === 'delete') {
 			const next = ops[index + 1];
-			if (next?.kind === 'insert' && next.at === op.end) {
+			const paired = next?.kind === 'insert' && next.at === op.end ? next : undefined;
+			const skipped = optional !== undefined && optional(op, targetOffset) && (!paired || optional(paired, targetOffset));
+			if (!skipped) {
+				result.push(op.start);
+			}
+			if (paired) {
+				targetOffset += paired.text.length;
 				index++;
 			}
-		} else if (op.kind === 'insert') {
-			const insertsWholeLines = op.text.endsWith('\n') && ops[index - 1]?.kind === 'equal' && doc[op.at - 1] === '\n';
-			result.push(insertsWholeLines ? op.at - 1 : op.at);
+		} else {
+			if (!optional?.(op, targetOffset)) {
+				const insertsWholeLines = op.text.endsWith('\n') && ops[index - 1]?.kind === 'equal' && doc[op.at - 1] === '\n';
+				result.push(insertsWholeLines ? op.at - 1 : op.at);
+			}
+			targetOffset += op.text.length;
 		}
 	}
 	return result;
 }
 
-/** 커서 뒤 첫 칠 곳. 없으면 처음으로 돌아간다. 칠 곳이 없으면 undefined. */
-export function nextSpot(doc: string, ops: Op[], cursor: number): number | undefined {
-	const list = spots(doc, ops);
+/** 칠 곳 목록에서 커서 뒤 첫 칠 곳. 없으면 처음으로 돌아간다. 칠 곳이 없으면 undefined. */
+export function nextSpot(list: number[], cursor: number): number | undefined {
 	return list.find((spot) => spot > cursor) ?? list[0];
 }
 
