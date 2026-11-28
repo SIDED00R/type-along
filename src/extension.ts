@@ -7,6 +7,7 @@ import { NewlineHint } from './newlineHint';
 import { NextWordCompletion } from './nextWordCompletion';
 import { PracticeMode } from './practiceMode';
 import { EndChoice, Session } from './session';
+import { changeStorageFolder } from './changeStorage';
 import { TargetView } from './targetView';
 
 /** 통합 테스트가 확장 내부 상태를 읽는 통로. */
@@ -33,7 +34,9 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
 		vscode.languages.registerInlineCompletionItemProvider({ scheme: 'file' }, ghost),
 		vscode.languages.registerCompletionItemProvider({ scheme: 'file' }, new NextWordCompletion(session), '.'),
 		session.onDidChangeActive((active) => report(active ? practice.enter() : practice.leave())),
-		register('typeAlong.setBase', () => withFolder((folder) => session.setBase(folder))),
+		register('typeAlong.setBase', (options?: { folder?: string }) => withFolder((folder) => session.setBase(folder, options?.folder))),
+		register('typeAlong.changeStorage', (options?: { folder?: string }) =>
+			changeStorageFolder(session.usesStorageFolder || session.isWorking, options?.folder)),
 		register('typeAlong.start', (options?: { confirm?: boolean }) => withFolder(async (folder) => {
 			await session.start(folder, options?.confirm ?? true);
 			if (session.isActive) {
@@ -69,7 +72,7 @@ async function report(task: Promise<void>): Promise<void> {
 async function withFolder(action: (folder: string) => Promise<void>): Promise<void> {
 	const folder = workspaceFolder();
 	if (!folder) {
-		vscode.window.showWarningMessage('폴더를 먼저 여세요. 따라치기는 git 저장소 폴더에서 동작해요.');
+		vscode.window.showWarningMessage('폴더를 먼저 여세요.');
 		return;
 	}
 	await action(folder);

@@ -59,6 +59,11 @@
         "title": "LLM 버전 옆에 보기",
         "category": "Type Along",
         "icon": "$(eye)"
+      },
+      {
+        "command": "typeAlong.changeStorage",
+        "title": "저장 위치 바꾸기",
+        "category": "Type Along"
       }
     ],
     "menus": {
@@ -137,6 +142,12 @@
           "type": "boolean",
           "default": false,
           "description": "연습 중에도 Tab과 Ctrl+→로 회색 글자를 받을 수 있게 한다"
+        },
+        "typeAlong.storageFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "git 저장소가 아닌 폴더의 따라치기 기록을 보관할 폴더의 절대 경로. 비어 있으면 처음 기준점을 잡을 때 고른다. 기록까지 옮기려면 Type Along: 저장 위치 바꾸기를 쓴다"
         }
       }
     }
@@ -147,7 +158,7 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
-    "test:unit": "mocha --ui tdd out/test/aligner.test.js out/test/git.test.js",
+    "test:unit": "mocha --ui tdd out/test/aligner.test.js out/test/git.test.js out/test/folders.test.js",
     "test": "npm run test:unit && vscode-test"
   },
   "devDependencies": {
