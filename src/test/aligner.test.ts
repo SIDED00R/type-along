@@ -1,7 +1,7 @@
 import * as assert from 'node:assert';
 import {
 	align, deleteRanges, ghostAt, matchFinalNewline, nextSpot, nextWordAt,
-	normalizeLineEndings, offsetAt, positionAt, spots,
+	normalizeLineEndings, offsetAt, positionAt, spots, targetOffsetAt,
 } from '../aligner';
 
 const GO_FILE = `package main
@@ -468,5 +468,19 @@ suite('aligner', () => {
 	test('미리 보여 줄 줄 수가 음수나 숫자가 아니면 0줄로 본다', () => {
 		assert.strictEqual(ghost('', 'abc\ndef\n', 0, -1), 'abc');
 		assert.strictEqual(ghost('', 'abc\ndef\n', 0, Number.NaN), 'abc');
+	});
+
+	test('정답 위치: 넣을 줄 자리는 그 줄의 시작, 같은 글자는 같은 자리다', () => {
+		const target = 'a\nb\nc\nd\n';
+		const doc = 'a\nd\n';
+		const ops = align(doc, target);
+		assert.strictEqual(positionAt(target, targetOffsetAt(ops, 2)).line, 1, '넣을 b 의 줄');
+		assert.strictEqual(positionAt(target, targetOffsetAt(ops, 3)).line, 3, 'd 뒤 자리는 정답의 d 줄');
+		assert.strictEqual(targetOffsetAt(ops, 0), 0);
+	});
+
+	test('정답 위치: 지울 글자 안의 위치는 지울 자리로 본다', () => {
+		const ops = align('x = 99\n', 'x = 1\n');
+		assert.strictEqual(targetOffsetAt(ops, 5), 4);
 	});
 });

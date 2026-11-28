@@ -1,9 +1,27 @@
 import * as vscode from 'vscode';
+import { ChangedFile } from './git';
 import { Session } from './session';
 
 const SCHEME = 'type-along-target';
 /** 탭 이름에 붙여 따라 치는 파일과 구별한다. */
 const LABEL_SUFFIX = ' (LLM 버전)';
+
+/** file 의 LLM 버전을 띄운 보이는 편집기. */
+export function targetEditorFor(file: ChangedFile): vscode.TextEditor | undefined {
+	const targetPath = targetPathFor(file);
+	return vscode.window.visibleTextEditors
+		.find((editor) => editor.document.uri.scheme === SCHEME && editor.document.uri.path === targetPath);
+}
+
+/** uri 가 LLM 버전 문서면 그 따라칠 파일의 경로, 아니면 undefined. */
+export function practicePathOf(uri: vscode.Uri): string | undefined {
+	return uri.scheme === SCHEME ? uri.path.slice(1, -LABEL_SUFFIX.length) : undefined;
+}
+
+/** LLM 버전 문서 URI 의 path. */
+function targetPathFor(file: ChangedFile): string {
+	return `/${file.path}${LABEL_SUFFIX}`;
+}
 
 /** 따라칠 파일의 LLM 버전 전체를 옆 창에 읽기 전용으로 보여 준다. */
 export class TargetView implements vscode.TextDocumentContentProvider, vscode.Disposable {
@@ -27,7 +45,7 @@ export class TargetView implements vscode.TextDocumentContentProvider, vscode.Di
 
 	/** URI 의 path 는 `/파일 경로 (LLM 버전)`, query 는 그 세션의 target 커밋이다. */
 	provideTextDocumentContent(uri: vscode.Uri): string {
-		const filePath = uri.path.slice(1, -LABEL_SUFFIX.length);
+		const filePath = practicePathOf(uri);
 		const file = this.session.files.find((candidate) => candidate.path === filePath);
 		if (!file || uri.query !== this.session.targetCommit) {
 			return '따라치기 세션이 끝나서 LLM 버전을 보여 줄 수 없어요.';
@@ -46,7 +64,7 @@ export class TargetView implements vscode.TextDocumentContentProvider, vscode.Di
 			vscode.window.showInformationMessage('따라치기 목록에서 추가되거나 수정된 파일을 연 뒤 실행하세요.');
 			return;
 		}
-		const uri = vscode.Uri.from({ scheme: SCHEME, path: `/${file.path}${LABEL_SUFFIX}`, query: this.session.targetCommit });
+		const uri = vscode.Uri.from({ scheme: SCHEME, path: targetPathFor(file), query: this.session.targetCommit });
 		let document = await vscode.workspace.openTextDocument(uri);
 		// 탭 이름 뒤에 붙인 글자 때문에 확장자로 언어를 알 수 없어 따라 치는 파일의 언어를 쓴다.
 		if (document.languageId !== editor.document.languageId) {

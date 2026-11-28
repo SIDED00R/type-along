@@ -3,8 +3,12 @@ import * as vscode from 'vscode';
 import { nextSpot, positionAt } from './aligner';
 import { practiceOf } from './practice';
 import { Session } from './session';
+import { practicePathOf } from './targetView';
 
-/** 목록에서 고른 파일을 열고 첫 칠 곳으로 커서를 옮긴다. */
+/**
+ * 목록에서 고른 파일을 열고 첫 칠 곳으로 커서를 옮긴다. 지운 파일이 아니면 LLM 버전을 옆 창에 연다.
+ * 활성 편집기가 LLM 버전이면 그 파일을 따라 치는 편집기의 열(없으면 첫 열)에 연다.
+ */
 export async function openFile(session: Session, relativePath: string): Promise<void> {
 	const file = session.files.find((candidate) => candidate.path === relativePath);
 	if (!file) {
@@ -15,12 +19,27 @@ export async function openFile(session: Session, relativePath: string): Promise<
 		vscode.window.showInformationMessage('이미 지운 파일이에요.');
 		return;
 	}
-	const editor = await vscode.window.showTextDocument(uri, { preview: false });
+	const editor = await vscode.window.showTextDocument(uri, { preview: false, viewColumn: columnBesideTarget(session) });
 	const alignment = session.alignmentFor(editor.document);
 	const first = alignment && practiceOf(alignment).spots[0];
 	if (alignment && first !== undefined) {
 		await moveCursor(editor, alignment.doc, first);
 	}
+	if (file.status !== 'D') {
+		await vscode.commands.executeCommand('typeAlong.showTarget', editor.document.uri);
+	}
+}
+
+/** 활성 편집기가 LLM 버전이면 그 파일을 따라 치는 보이는 편집기의 열, 없으면 첫 열. 아니면 undefined 다. */
+function columnBesideTarget(session: Session): vscode.ViewColumn | undefined {
+	const active = vscode.window.activeTextEditor;
+	const practicePath = active && practicePathOf(active.document.uri);
+	if (practicePath === undefined) {
+		return undefined;
+	}
+	const practice = vscode.window.visibleTextEditors
+		.find((editor) => session.fileFor(editor.document.uri)?.path === practicePath);
+	return practice?.viewColumn ?? vscode.ViewColumn.One;
 }
 
 /** 커서 뒤 다음 칠 곳으로 옮긴다. 파일 끝이면 처음으로 돌아간다. */
