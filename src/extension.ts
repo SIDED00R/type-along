@@ -6,8 +6,11 @@ import { goToNextSpot, openFile } from './navigation';
 import { NewlineHint } from './newlineHint';
 import { NextWordCompletion } from './nextWordCompletion';
 import { PracticeMode } from './practiceMode';
+import { RemainingStatus } from './remainingStatus';
 import { EndChoice, Session } from './session';
 import { changeStorageFolder } from './changeStorage';
+import { SpotMarks } from './spotMarks';
+import { TargetMarks } from './targetMarks';
 import { TargetSync } from './targetSync';
 import { TargetView } from './targetView';
 
@@ -16,6 +19,9 @@ export interface TypeAlongApi {
 	session: Session;
 	ghost: GhostProvider;
 	decorations: RedDecorations;
+	spotMarks: SpotMarks;
+	targetMarks: TargetMarks;
+	status: RemainingStatus;
 }
 
 export function activate(context: vscode.ExtensionContext): TypeAlongApi {
@@ -25,11 +31,17 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
 	const ghost = new GhostProvider(session);
 	const practice = new PracticeMode(context.workspaceState);
 	const targetView = new TargetView(session);
+	const spotMarks = new SpotMarks(session, context.extensionUri);
+	const targetMarks = new TargetMarks(session);
+	const status = new RemainingStatus(session);
 	context.subscriptions.push(
 		session,
 		view,
 		decorations,
 		targetView,
+		spotMarks,
+		targetMarks,
+		status,
 		new TargetSync(session),
 		new NewlineHint(session),
 		vscode.window.createTreeView('typeAlong.files', { treeDataProvider: view }),
@@ -54,7 +66,7 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
 	if (folder) {
 		report(session.resume(folder));
 	}
-	return { session, ghost, decorations };
+	return { session, ghost, decorations, spotMarks, targetMarks, status };
 }
 
 export function deactivate() {}

@@ -152,16 +152,18 @@ suite('Type Along 저장 폴더', () => {
 
 	test('VS Code 를 다시 연 것처럼 새 Session 이 숨은 저장소의 끝내지 않은 세션을 이어서 연다', async () => {
 		await useStorage('first');
-		writeFile('resume/a.txt', 'base\n');
+		writeFile('resume/a.txt', 'a\nb\n');
 		await setBase('resume');
-		writeFile('resume/a.txt', 'LLM\n');
+		writeFile('resume/a.txt', 'a\nB\n');
 		await start();
+		writeFile('resume/a.txt', 'x\nB\n');
 		const reloaded = new Session();
 		try {
 			await reloaded.resume(workspace);
 			assert.strictEqual(reloaded.isActive, true);
 			assert.deepStrictEqual(reloaded.files.map((file) => `${file.status} ${file.path}`), ['M a.txt']);
 			assert.strictEqual(reloaded.usesStorageFolder, true);
+			assert.deepStrictEqual([...reloaded.changedLines(reloaded.files[0])], [1], '숨은 저장소의 기준점에서 LLM 이 바꾼 줄을 안다');
 		} finally {
 			reloaded.dispose();
 		}

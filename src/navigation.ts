@@ -42,7 +42,10 @@ function columnBesideTarget(session: Session): vscode.ViewColumn | undefined {
 	return practice?.viewColumn ?? vscode.ViewColumn.One;
 }
 
-/** 커서 뒤 다음 칠 곳으로 옮긴다. 파일 끝이면 처음으로 돌아간다. */
+/**
+ * 커서 뒤 다음 칠 곳으로 옮긴다. 파일 끝이면 처음으로 돌아간다.
+ * 다음 칠 곳이 있으면 활성 편집기 그룹에 포커스를 준다.
+ */
 export async function goToNextSpot(session: Session): Promise<void> {
 	const editor = vscode.window.activeTextEditor;
 	const alignment = editor && session.alignmentFor(editor.document, editor.selection.active);
@@ -52,6 +55,7 @@ export async function goToNextSpot(session: Session): Promise<void> {
 	}
 	const spot = nextSpot(practiceOf(alignment).spots, alignment.cursor);
 	if (spot !== undefined) {
+		await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
 		await moveCursor(editor, alignment.doc, spot);
 		return;
 	}
