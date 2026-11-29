@@ -53,7 +53,7 @@ function follow(start: string, target: string, limit: number): { done: boolean; 
 		} else if (ops.some((op) => op.kind === 'delete' && op.start === cursor)) {
 			doc = doc.slice(0, cursor) + doc.slice(cursor + 1);
 		} else {
-			const next = nextSpot(doc, ops, cursor);
+			const next = nextSpot(spots(doc, ops), cursor);
 			if (next === undefined || next === cursor) {
 				break;
 			}
@@ -119,7 +119,7 @@ function followWithAutoIndent(start: string, target: string, limit: number): { d
 				cursor++;
 			}
 		} else {
-			const next = nextSpot(doc, ops, cursor);
+			const next = nextSpot(spots(doc, ops), cursor);
 			if (next === undefined || next === cursor) {
 				break;
 			}
@@ -276,9 +276,9 @@ suite('aligner', () => {
 			{ line: 3, character: 1 },
 		]);
 		assert.strictEqual(ghostAt(base, ops, places[0], 3)?.text, '\nX');
-		assert.strictEqual(nextSpot(base, ops, 0), places[0]);
-		assert.strictEqual(nextSpot(base, ops, places[0]), places[1]);
-		assert.strictEqual(nextSpot(base, ops, places[1]), places[0]);
+		assert.strictEqual(nextSpot(places, 0), places[0]);
+		assert.strictEqual(nextSpot(places, places[0]), places[1]);
+		assert.strictEqual(nextSpot(places, places[1]), places[0]);
 		const afterEnter = 'a\nb\n\nc\nd\ne\n';
 		assert.strictEqual(ghost(afterEnter, target, 4), 'X');
 	});
@@ -390,7 +390,7 @@ suite('aligner', () => {
 
 	test('완료: 문서와 정답이 같으면 칠 곳이 없다', () => {
 		assert.deepStrictEqual(spots(GO_FILE, align(GO_FILE, GO_FILE)), []);
-		assert.strictEqual(nextSpot(GO_FILE, align(GO_FILE, GO_FILE), 0), undefined);
+		assert.strictEqual(nextSpot(spots(GO_FILE, align(GO_FILE, GO_FILE)), 0), undefined);
 		assert.strictEqual(ghost(GO_FILE, GO_FILE, 0), undefined);
 	});
 

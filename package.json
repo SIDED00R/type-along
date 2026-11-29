@@ -158,7 +158,7 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
-    "test:unit": "mocha --ui tdd out/test/aligner.test.js out/test/git.test.js out/test/folders.test.js",
+    "test:unit": "mocha --ui tdd out/test/aligner.test.js out/test/git.test.js out/test/folders.test.js out/test/comments.test.js",
     "test": "npm run test:unit && vscode-test"
   },
   "devDependencies": {

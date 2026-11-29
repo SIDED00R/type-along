@@ -227,12 +227,14 @@ suite('Type Along', () => {
 		assert.deepStrictEqual(visited, [1, subLine, lastLine, 1], '세 곳을 돌고 처음으로 돌아온다');
 		await vscode.commands.executeCommand('typeAlong.nextSpot');
 		const subRed = redRanges(api, editor).map((range) => editor.document.getText(range)).join('');
-		assert.strictEqual(subRed.replace(/\r\n/g, '\n'), '// Sub returns a minus b.\nfunc Sub(a, b int) int {\n\treturn a - b\n}\n\n');
+		assert.strictEqual(subRed.replace(/\r\n/g, '\n'), 'func Sub(a, b int) int {\n\treturn a - b\n}\n\n', '주석 줄은 빨강이 아니다');
 
 		const { steps, red } = await followGhost(api, editor, file, CALC_LLM.length * 2);
 		console.log(`    따라 친 횟수 ${steps}, 지운 빨강 ${JSON.stringify(red)}`);
 		assert.strictEqual(api.session.progress(file).done, true);
-		assert.strictEqual(editor.document.getText().replace(/\r\n/g, '\n').replace(/\n$/, ''), CALC_LLM.replace(/\n$/, ''));
+		const codeLines = (text: string) => text.replace(/\r\n/g, '\n').split('\n')
+			.filter((line) => line.trim() !== '' && !line.trim().startsWith('//'));
+		assert.deepStrictEqual(codeLines(editor.document.getText()), codeLines(CALC_LLM), '주석과 빈 줄을 빼면 LLM 버전과 같다');
 		assert.ok(red.some((text) => text.includes('func Sub')), 'Sub 함수를 지울 줄로 지웠다');
 	});
 
@@ -522,6 +524,43 @@ suite('Type Along', () => {
 		} finally {
 			reloaded.dispose();
 		}
+	});
+
+	test('주석은 틀려도 빨강이 아니고, 주석을 건너뛰고 코드만 쳐도 완료다', async () => {
+		writeFile('comment/keep.txt', 'keep\n');
+		commitAll('comment base');
+		writeFile('comment/tool.py', '"""도구 설명"""\n\nimport os  # 운영체제\n\n\ndef main():\n    # 현재 폴더\n    print(os.getcwd())\n');
+		const api = await start();
+		const file = api.session.files.find((candidate) => candidate.path === 'comment/tool.py');
+		assert.ok(file);
+		await vscode.commands.executeCommand('typeAlong.openFile', 'comment/tool.py');
+		const editor = vscode.window.activeTextEditor;
+		assert.ok(editor);
+
+		await editor.edit((builder) => builder.insert(new vscode.Position(0, 0), '"""다른 설명"""\n\nimport os  # 다른 말\n'));
+		editor.selection = new vscode.Selection(2, 6, 2, 6);
+		assert.deepStrictEqual(redRanges(api, editor).map((range) => editor.document.getText(range)), [], '주석이 달라도 빨강 없음');
+		assert.strictEqual(api.session.progress(file).remaining, 1, '주석 차이는 남은 곳으로 세지 않는다');
+		editor.selection = new vscode.Selection(0, 0, 0, 0);
+		await vscode.commands.executeCommand('typeAlong.nextSpot');
+		assert.strictEqual(editor.selection.active.line, 2, '다음 칠 곳은 주석을 건너뛰고 빠진 코드 자리로 간다');
+		await editor.edit((builder) => builder.insert(new vscode.Position(3, 0), '\n\ndef main():\n    print(os.getcwd())\n'));
+
+		assert.strictEqual(api.session.progress(file).done, true, '주석을 건너뛰어도 완료');
+		await editor.edit((builder) => builder.replace(new vscode.Range(6, 10, 6, 12), 'xx'));
+		assert.strictEqual(api.session.progress(file).done, false, '코드가 다르면 완료가 아님');
+		assert.deepStrictEqual(redRanges(api, editor).map((range) => editor.document.getText(range)), ['xx']);
+	});
+
+	test('목록에서 파일을 열면 커서가 주석을 건너뛴 첫 칠 곳에 간다', async () => {
+		writeFile('first/a.py', 'a = 0\nb = 0\n');
+		commitAll('first base');
+		writeFile('first/a.py', '# 설명\na = 0\nb = 1\n');
+		await start();
+
+		await vscode.commands.executeCommand('typeAlong.openFile', 'first/a.py');
+
+		assert.strictEqual(vscode.window.activeTextEditor?.selection.active.line, 1);
 	});
 
 	test('UTF-8 BOM 파일도 열어 둔 채 끝까지 치면 완료된다', async () => {

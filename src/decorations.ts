@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { deleteRanges, positionAt } from './aligner';
+import { positionAt } from './aligner';
+import { practiceOf } from './practice';
 import { Session } from './session';
 
 const RED_BACKGROUND = 'rgba(255, 72, 72, 0.35)';
@@ -12,7 +13,7 @@ interface RedRanges {
 }
 
 /**
- * 정답에 없는 글자를 빨간 배경으로 칠한다. 줄바꿈까지 지울 줄이면 줄 배경을, 줄 끝 줄바꿈만 지울 거면 ↵ 표시를 쓴다.
+ * practiceOf 가 정한 빨강 범위를 빨간 배경으로 칠한다. 줄바꿈까지 지울 줄이면 줄 배경을, 줄 끝 줄바꿈만 지울 거면 ↵ 표시를 쓴다.
  * 커서 줄에서 줄 시작부터 커서까지가 공백뿐이면 그 공백 안에 다 들어가는 빨강은 자동 들여쓰기로 보고 칠하지 않는다.
  */
 export class RedDecorations implements vscode.Disposable {
@@ -54,7 +55,7 @@ export class RedDecorations implements vscode.Disposable {
 		if (!alignment) {
 			return undefined;
 		}
-		const deletes = deleteRanges(alignment.ops)
+		const deletes = practiceOf(alignment).red
 			.filter(([start, end]) => !isPendingIndent(alignment.doc, start, end, alignment.cursor));
 		return splitRanges(alignment.doc, deletes);
 	}
