@@ -263,7 +263,7 @@ suite('Type Along', () => {
 		assert.strictEqual(ghostText(api, editor), 'age main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("hello")');
 	});
 
-	test('LLM 버전 옆에 보기는 정답 전체를 옆 창에 열고 커서는 따라 치던 편집기에 둔다', async () => {
+	test('명령 팔레트의 LLM 버전 옆에 보기는 정답 전체를 옆 창에 열고 커서는 따라 치던 편집기에 둔다', async () => {
 		writeFile('target/calc.go', CALC_BASE);
 		commitAll('target base');
 		writeFile('target/calc.go', CALC_LLM);
@@ -271,6 +271,14 @@ suite('Type Along', () => {
 		await vscode.commands.executeCommand('typeAlong.openFile', 'target/calc.go');
 		const practice = vscode.window.activeTextEditor;
 		assert.ok(practice);
+		const targetTabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs)
+			.filter((tab) => tab.input instanceof vscode.TabInputText && tab.input.uri.scheme === 'type-along-target');
+		await vscode.window.tabGroups.close(targetTabs);
+		const targetVisible = () => vscode.window.visibleTextEditors
+			.some((editor) => editor.document.uri.scheme === 'type-along-target');
+		for (let wait = 0; wait < 20 && targetVisible(); wait++) {
+			await sleep(100);
+		}
 
 		await vscode.commands.executeCommand('typeAlong.showTarget');
 
@@ -561,6 +569,69 @@ suite('Type Along', () => {
 		await vscode.commands.executeCommand('typeAlong.openFile', 'first/a.py');
 
 		assert.strictEqual(vscode.window.activeTextEditor?.selection.active.line, 1);
+	});
+
+	test('목록에서 파일을 열면 LLM 버전이 옆 창에 열리고, 커서를 옮기면 옆 창이 같은 높이로 따라간다', async () => {
+		const base = Array.from({ length: 200 }, (_, index) => `line ${index}`).join('\n') + '\n';
+		const added = Array.from({ length: 10 }, (_, index) => `new ${index}`).join('\n') + '\n';
+		writeFile('sync/long.txt', base);
+		commitAll('sync base');
+		writeFile('sync/long.txt', added + base);
+		await start();
+
+		await vscode.commands.executeCommand('typeAlong.openFile', 'sync/long.txt');
+		const practice = vscode.window.activeTextEditor;
+		assert.ok(practice);
+		await sleep(500);
+		const side = () => vscode.window.visibleTextEditors.find((editor) => editor.document.uri.scheme === 'type-along-target');
+		assert.ok(side(), 'LLM 버전 옆 창이 자동으로 열리지 않음');
+		assert.strictEqual(vscode.window.activeTextEditor, practice, '커서는 따라 치는 편집기에 남는다');
+
+		practice.revealRange(new vscode.Range(50, 0, 50, 0), vscode.TextEditorRevealType.AtTop);
+		practice.selection = new vscode.Selection(52, 0, 52, 0);
+		const offset = () => side()!.visibleRanges[0].start.line - practice.visibleRanges[0].start.line;
+		for (let wait = 0; wait < 30 && offset() !== 10; wait++) {
+			await sleep(100);
+		}
+		const practiceTop = practice.visibleRanges[0].start.line;
+		assert.strictEqual(practiceTop, 50, '파일 가운데에서 맞추는지 보려는 시험');
+		const sideTop = side()!.visibleRanges[0].start.line;
+		assert.strictEqual(sideTop - practiceTop, 10, `옆 창 맨 위 ${sideTop}, 따라 치는 편집기 맨 위 ${practiceTop}`);
+
+		const editorSettings = vscode.workspace.getConfiguration('editor');
+		await editorSettings.update('stickyScroll.enabled', false, vscode.ConfigurationTarget.Global);
+		try {
+			practice.revealRange(new vscode.Range(100, 0, 100, 0), vscode.TextEditorRevealType.AtTop);
+			practice.selection = new vscode.Selection(102, 0, 102, 0);
+			const settled = () => practice.visibleRanges[0].start.line >= 90 && offset() === 10;
+			for (let wait = 0; wait < 30 && !settled(); wait++) {
+				await sleep(100);
+			}
+			assert.ok(practice.visibleRanges[0].start.line >= 90, '따라 치는 편집기를 아래로 옮긴 시험');
+			assert.strictEqual(offset(), 10, '끈적 스크롤을 꺼도 같은 높이');
+		} finally {
+			await editorSettings.update('stickyScroll.enabled', undefined, vscode.ConfigurationTarget.Global);
+		}
+	});
+
+	test('LLM 버전 옆 창에 포커스가 있을 때 목록에서 다른 파일을 열어도 편집기 그룹이 늘지 않는다', async () => {
+		writeFile('groups/a.txt', 'a\n');
+		writeFile('groups/b.txt', 'b\n');
+		commitAll('groups base');
+		writeFile('groups/a.txt', 'a\nA\n');
+		writeFile('groups/b.txt', 'b\nB\n');
+		await start();
+		await vscode.commands.executeCommand('typeAlong.openFile', 'groups/a.txt');
+		await sleep(300);
+		await vscode.commands.executeCommand('workbench.action.focusSecondEditorGroup');
+		assert.strictEqual(vscode.window.activeTextEditor?.document.uri.scheme, 'type-along-target');
+
+		await vscode.commands.executeCommand('typeAlong.openFile', 'groups/b.txt');
+		await sleep(300);
+
+		assert.strictEqual(vscode.window.tabGroups.all.length, 2);
+		assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, path.join(root, 'groups', 'b.txt'));
+		assert.strictEqual(vscode.window.activeTextEditor?.viewColumn, vscode.ViewColumn.One);
 	});
 
 	test('UTF-8 BOM 파일도 열어 둔 채 끝까지 치면 완료된다', async () => {

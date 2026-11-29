@@ -8,6 +8,7 @@ import { NextWordCompletion } from './nextWordCompletion';
 import { PracticeMode } from './practiceMode';
 import { EndChoice, Session } from './session';
 import { changeStorageFolder } from './changeStorage';
+import { TargetSync } from './targetSync';
 import { TargetView } from './targetView';
 
 /** 통합 테스트가 확장 내부 상태를 읽는 통로. */
@@ -29,6 +30,7 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
 		view,
 		decorations,
 		targetView,
+		new TargetSync(session),
 		new NewlineHint(session),
 		vscode.window.createTreeView('typeAlong.files', { treeDataProvider: view }),
 		vscode.languages.registerInlineCompletionItemProvider({ scheme: 'file' }, ghost),

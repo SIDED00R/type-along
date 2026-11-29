@@ -642,6 +642,30 @@ export function nextSpot(list: number[], cursor: number): number | undefined {
 	return list.find((spot) => spot > cursor) ?? list[0];
 }
 
+/**
+ * 문서 위치에 해당하는 정답 위치. 그 자리에 넣을 insert 가 있으면 그 insert 의 시작이고,
+ * delete 안이면 delete 자리다.
+ */
+export function targetOffsetAt(ops: Op[], offset: number): number {
+	let target = 0;
+	for (const op of ops) {
+		if (op.kind === 'insert') {
+			if (op.at >= offset) {
+				break;
+			}
+			target += op.text.length;
+		} else if (op.end <= offset) {
+			target += op.kind === 'equal' ? op.end - op.start : 0;
+		} else {
+			if (op.kind === 'equal' && op.start < offset) {
+				target += offset - op.start;
+			}
+			break;
+		}
+	}
+	return target;
+}
+
 /** 빨갛게 칠할 문서 범위. 정답에 없는 글자다. */
 export function deleteRanges(ops: Op[]): Array<[number, number]> {
 	return ops.flatMap((op) => (op.kind === 'delete' ? [[op.start, op.end] as [number, number]] : []));
