@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { align, matchFinalNewline, normalizeLineEndings, offsetAt, Op } from './aligner';
 import { commentRanges } from './comments';
 import * as git from './git';
+import { LlmChanges } from './llmChanges';
 import { practiceOf } from './practice';
 import * as storage from './storage';
 import { Targets, withoutByteOrderMark } from './targets';
@@ -39,6 +40,7 @@ interface ActiveSession {
 	target: string;
 	files: git.ChangedFile[];
 	targets: Targets;
+	changes: LlmChanges;
 	watcher: vscode.FileSystemWatcher;
 }
 
@@ -107,6 +109,11 @@ export class Session implements vscode.Disposable {
 		return this.active?.targets.text(file.path) ?? '';
 	}
 
+	/** LLM 이 기준점에서 바꾼 정답 줄 번호. */
+	changedLines(file: git.ChangedFile): ReadonlySet<number> {
+		return this.active?.changes.lines(file.path) ?? new Set();
+	}
+
 	/** 저장소에 보관된 세션이 있으면 이어서 연다. */
 	async resume(folder: string): Promise<void> {
 		if (this.active) {
@@ -122,7 +129,8 @@ export class Session implements vscode.Disposable {
 				return;
 			}
 			const files = await git.changedFiles(repository, base, target);
-			this.open(repository, base, target, files, await Targets.load(repository, target, files));
+			const targets = await Targets.load(repository, target, files);
+			this.open(repository, base, target, files, targets, await LlmChanges.load(repository, base, files, targets));
 			return;
 		}
 	}
@@ -220,6 +228,7 @@ export class Session implements vscode.Disposable {
 			files = againFiles;
 		}
 		const targets = await Targets.load(repository, target, files);
+		const changes = await LlmChanges.load(repository, base, files, targets);
 		if (this.active || await git.resolveCommit(repository, git.TARGET_REF)) {
 			vscode.window.showWarningMessage('그사이 다른 따라치기 세션이 열렸어요. 다시 실행하세요.');
 			return;
@@ -239,7 +248,7 @@ export class Session implements vscode.Disposable {
 				+ `Type Along: 따라치기 시작을 다시 실행하면 이어서 열고, `
 				+ `되살리려면 ${git.commandPrefix(repository)} restore --source=${commit} -- <경로>`);
 		}
-		this.open(repository, base, target, files, targets);
+		this.open(repository, base, target, files, targets, changes);
 	}
 
 	/**
@@ -358,20 +367,23 @@ export class Session implements vscode.Disposable {
 
 	/** 열린 문서가 있으면 그 내용으로, 없으면 디스크 파일로 판정한다. */
 	progress(file: git.ChangedFile): FileProgress {
-		const uri = this.uriFor(file);
-		const document = this.openDocument(uri);
 		if (file.status === 'D') {
-			const exists = existsSync(uri.fsPath);
+			const exists = existsSync(this.uriFor(file).fsPath);
 			return { done: !exists, remaining: exists ? 1 : 0 };
 		}
-		const alignment = document
-			? this.alignmentFor(document)
-			: this.alignDisk(file, uri);
+		const alignment = this.alignmentOf(file);
 		if (!alignment) {
 			return { done: false, remaining: 0 };
 		}
 		const practice = practiceOf(alignment);
 		return { done: practice.done, remaining: practice.spots.length };
+	}
+
+	/** 열린 문서가 있으면 그 내용으로, 없으면 디스크 파일로 계산한 diff. */
+	alignmentOf(file: git.ChangedFile): Alignment | undefined {
+		const uri = this.uriFor(file);
+		const document = this.openDocument(uri);
+		return document ? this.alignmentFor(document) : this.alignDisk(file, uri);
 	}
 
 	private alignDisk(file: git.ChangedFile, uri: vscode.Uri): Alignment | undefined {
@@ -396,7 +408,14 @@ export class Session implements vscode.Disposable {
 		return vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
 	}
 
-	private open(repository: git.Repository, base: string, target: string, files: git.ChangedFile[], targets: Targets): void {
+	private open(
+		repository: git.Repository,
+		base: string,
+		target: string,
+		files: git.ChangedFile[],
+		targets: Targets,
+		changes: LlmChanges,
+	): void {
 		this.active?.watcher.dispose();
 		const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(repository.root, '**/*'));
 		const onFileEvent = (uri: vscode.Uri) => {
@@ -407,7 +426,7 @@ export class Session implements vscode.Disposable {
 		watcher.onDidCreate(onFileEvent);
 		watcher.onDidChange(onFileEvent);
 		watcher.onDidDelete(onFileEvent);
-		this.active = { repository, base, target, files, targets, watcher };
+		this.active = { repository, base, target, files, targets, changes, watcher };
 		this.alignments.clear();
 		this.activeChanged.fire(true);
 	}

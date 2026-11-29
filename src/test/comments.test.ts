@@ -2,6 +2,7 @@ import * as assert from 'node:assert';
 import { align } from '../aligner';
 import { commentRanges } from '../comments';
 import { Practice, practiceOf } from '../practice';
+import { linesOf } from '../untypedLines';
 
 function comments(text: string, file: string): string[] {
 	return commentRanges(text, file).map(([start, end]) => text.slice(start, end));
@@ -100,7 +101,7 @@ suite('comments', () => {
 
 	test('주석 줄을 건너뛰면 그 자리는 칠 곳이 아니고 코드가 같으면 완료다', () => {
 		const result = practice('x = 1\ny = 2\n', '# 설명\nx = 1\n"""독스트링"""\ny = 2\n', 'a.py');
-		assert.deepStrictEqual(result, { done: true, spots: [], red: [] });
+		assert.deepStrictEqual(result, { done: true, spots: [], red: [], pending: [] });
 	});
 
 	test('주석을 다르게 쳐도 완료이고, 코드가 다르면 주석이 같아도 완료가 아니다', () => {
@@ -165,7 +166,8 @@ suite('comments', () => {
 		const target = 'def f():\n    # c\n    x = 1\ny = 9\n';
 		assert.strictEqual(practice(doc, target, 'a.py').spots.length, 1);
 		assert.deepStrictEqual(red(doc, target, 'a.py'), ['0']);
-		assert.deepStrictEqual(practice('x = 1  # note\n', 'x = 1\n', 'a.py'), { done: true, spots: [], red: [] });
+		const done = { done: true, spots: [], red: [], pending: [] };
+		assert.deepStrictEqual(practice('x = 1  # note\n', 'x = 1\n', 'a.py'), done);
 	});
 
 	test('주석을 빼고 칠 곳이 없는데 완료가 아니면 주석 자리도 칠 곳과 빨강으로 센다', () => {
@@ -173,6 +175,13 @@ suite('comments', () => {
 		assert.strictEqual(blankForComment.done, false);
 		assert.ok(blankForComment.spots.length > 0);
 		assert.deepStrictEqual(red('x = 1\n# note\ny = 2\n', 'x = 1\n\ny = 2\n', 'a.py'), ['# note']);
+	});
+
+	test('남은 정답 범위도 주석만 다른 조각은 빼고, 주석밖에 안 남았는데 완료가 아니면 주석 자리도 넣는다', () => {
+		const target = '# 설명\nx = 1\n';
+		assert.deepStrictEqual(linesOf(target, practice('x = 0\n', target, 'a.py').pending), [1]);
+		const blankTarget = 'x = 1\n# note\ny = 2\n';
+		assert.deepStrictEqual(linesOf(blankTarget, practice('x = 1\n\ny = 2\n', blankTarget, 'a.py').pending), [1]);
 	});
 
 	test('빈 줄과 문자열 안은 주석이 있는 파일에서도 글자 그대로 비교하고, 독스트링 안 빈 줄은 독스트링과 함께 빠진다', () => {

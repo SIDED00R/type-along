@@ -66,12 +66,18 @@ function redRanges(api: TypeAlongApi, editor: vscode.TextEditor): vscode.Range[]
 
 /**
  * 회색 글자를 따라 치는 사용자. 회색 글자가 있으면 첫 글자를 type 명령으로 치고,
- * 없으면 빨강을 지우고, 빨강도 없으면 다음 칠 곳으로 간다. 파일이 완료되면 멈춘다.
+ * 없으면 빨강을 지우고, 빨강도 없으면 다음 칠 곳으로 간다. until 이 참이 되면(주지 않으면 파일이 완료되면) 멈춘다.
  */
-async function followGhost(api: TypeAlongApi, editor: vscode.TextEditor, file: ChangedFile, limit: number): Promise<{ steps: number; red: string[] }> {
+async function followGhost(
+	api: TypeAlongApi,
+	editor: vscode.TextEditor,
+	file: ChangedFile,
+	limit: number,
+	until = () => api.session.progress(file).done,
+): Promise<{ steps: number; red: string[] }> {
 	const red: string[] = [];
 	let steps = 0;
-	while (!api.session.progress(file).done && steps < limit) {
+	while (!until() && steps < limit) {
 		const text = ghostText(api, editor);
 		const wrong = redRanges(api, editor);
 		if (text) {
@@ -130,6 +136,49 @@ func Div(a, b int) (int, error) {
 	return a / b, nil
 }
 `;
+
+const MARKS_BASE = `USAGE = [
+    "add",
+]
+
+
+def add():
+    pass
+
+
+def main():
+    if command == "add":
+        add()
+`;
+
+const MARKS_LLM = `USAGE = [
+    "add",
+    "clear",
+]
+
+
+def add():
+    pass
+
+
+def clear():
+    save([])
+
+
+def main():
+    if command == "add":
+        add()
+    elif command == "clear":
+        clear()
+`;
+
+/** 상태 표시줄 글자가 expected 가 될 때까지 2초 기다린 뒤의 글자. */
+async function statusText(api: TypeAlongApi, expected: string): Promise<string> {
+	for (let wait = 0; wait < 20 && api.status.item.text !== expected; wait++) {
+		await sleep(100);
+	}
+	return api.status.item.text;
+}
 
 async function start(): Promise<TypeAlongApi> {
 	await vscode.commands.executeCommand('typeAlong.start', { confirm: false });
@@ -236,6 +285,55 @@ suite('Type Along', () => {
 			.filter((line) => line.trim() !== '' && !line.trim().startsWith('//'));
 		assert.deepStrictEqual(codeLines(editor.document.getText()), codeLines(CALC_LLM), '주석과 빈 줄을 빼면 LLM 버전과 같다');
 		assert.ok(red.some((text) => text.includes('func Sub')), 'Sub 함수를 지울 줄로 지웠다');
+	});
+
+	test('칠 곳이 남은 줄은 여백 막대와 상태 표시줄 수로, 옆 창 LLM 버전은 다 친 줄과 남은 줄로 보인다', async () => {
+		writeFile('marks/todo.py', MARKS_BASE);
+		commitAll('marks base');
+		writeFile('marks/todo.py', MARKS_LLM);
+		const api = await start();
+		const file = api.session.files.find((candidate) => candidate.path === 'marks/todo.py');
+		assert.ok(file);
+		await vscode.commands.executeCommand('typeAlong.openFile', 'marks/todo.py');
+		const editor = vscode.window.activeTextEditor;
+		assert.ok(editor);
+		const spotLines = () => api.spotMarks.linesFor(editor.document, editor.selection.active);
+		const changed = [2, 10, 11, 12, 13, 17, 18];
+
+		assert.deepStrictEqual(spotLines(), [1, 8, 11]);
+		assert.strictEqual(await statusText(api, '$(edit) 따라치기 남은 곳 3'), '$(edit) 따라치기 남은 곳 3');
+		assert.strictEqual(api.status.item.command, 'typeAlong.nextSpot');
+		assert.deepStrictEqual(api.targetMarks.linesFor(file), { done: [], remaining: changed });
+
+		await followGhost(api, editor, file, 100, () => api.session.progress(file).remaining === 2);
+		assert.deepStrictEqual(spotLines(), [9, 12], '다 친 곳의 막대는 사라지고 아래 칠 곳은 한 줄씩 밀린다');
+		assert.strictEqual(await statusText(api, '$(edit) 따라치기 남은 곳 2'), '$(edit) 따라치기 남은 곳 2');
+		assert.deepStrictEqual(api.targetMarks.linesFor(file), { done: [2], remaining: changed.slice(1) });
+
+		await followGhost(api, editor, file, MARKS_LLM.length * 2);
+		assert.strictEqual(api.session.progress(file).done, true);
+		assert.deepStrictEqual(spotLines(), []);
+		assert.strictEqual(await statusText(api, '$(pass-filled) 따라치기 완료'), '$(pass-filled) 따라치기 완료');
+		assert.strictEqual(api.status.item.command, undefined);
+		assert.deepStrictEqual(api.targetMarks.linesFor(file), { done: changed, remaining: [] });
+	});
+
+	test('옆 창에서 건너뛰어도 되는 주석 줄은 다 친 줄로도 남은 줄로도 칠하지 않는다', async () => {
+		writeFile('marks-note/a.py', 'x = 0\n');
+		commitAll('marks-note base');
+		writeFile('marks-note/a.py', '# 설명\nx = 1\n');
+		const api = await start();
+		const file = api.session.files.find((candidate) => candidate.path === 'marks-note/a.py');
+		assert.ok(file);
+		await vscode.commands.executeCommand('typeAlong.openFile', 'marks-note/a.py');
+		const editor = vscode.window.activeTextEditor;
+		assert.ok(editor);
+		assert.deepStrictEqual(api.targetMarks.linesFor(file), { done: [], remaining: [1] });
+
+		await editor.edit((builder) => builder.replace(new vscode.Range(0, 4, 0, 5), '1'));
+
+		assert.strictEqual(api.session.progress(file).done, true);
+		assert.deepStrictEqual(api.targetMarks.linesFor(file), { done: [1], remaining: [] });
 	});
 
 	test('M4: 틀린 글자는 빨갛고 회색 글자는 그 뒤에 이어지며, 지우면 빨강이 사라진다', async () => {
@@ -517,18 +615,19 @@ suite('Type Along', () => {
 	});
 
 	test('끝내지 않은 세션의 target ref 가 있으면 시작은 덮어쓰지 않고 이어서 연다', async () => {
-		writeFile('kept/a.txt', 'base\n');
+		writeFile('kept/a.txt', 'a\nb\n');
 		commitAll('kept base');
-		writeFile('kept/a.txt', 'LLM\n');
+		writeFile('kept/a.txt', 'a\nB\n');
 		await start();
 		const target = git('rev-parse', 'refs/type-along/target').trim();
-		writeFile('kept/a.txt', 'typed\n');
+		writeFile('kept/a.txt', 'x\nB\n');
 		const reloaded = new Session();
 		try {
 			await reloaded.start(root, false);
 			assert.strictEqual(reloaded.isActive, true, '보관된 세션을 이어서 연다');
 			assert.strictEqual(git('rev-parse', 'refs/type-along/target').trim(), target, 'target ref 가 그대로다');
-			assert.strictEqual(git('show', 'refs/type-along/target:kept/a.txt'), 'LLM\n');
+			assert.strictEqual(git('show', 'refs/type-along/target:kept/a.txt'), 'a\nB\n');
+			assert.deepStrictEqual([...reloaded.changedLines(reloaded.files[0])], [1], '이어서 열어도 기준점에서 LLM 이 바꾼 줄을 안다');
 		} finally {
 			reloaded.dispose();
 		}
