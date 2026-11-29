@@ -20,11 +20,25 @@ const SNAPSHOT_IDENTITY = {
 	GIT_COMMITTER_EMAIL: 'type-along@localhost',
 };
 
+/**
+ * git 명령을 보낼 저장소. gitDir 이 없으면 root 에서 git 이 찾은 저장소를 쓰고,
+ * 있으면 gitDir 의 저장소를 쓰며 root 를 작업 트리로 삼는다.
+ */
+export interface Repository {
+	root: string;
+	gitDir?: string;
+}
+
 export class GitError extends Error {}
 
-function run(cwd: string, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): Promise<Buffer> {
+function run(repository: Repository, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): Promise<Buffer> {
+	const location = repository.gitDir ? [`--git-dir=${repository.gitDir}`, `--work-tree=${repository.root}`] : [];
 	return new Promise((resolve, reject) => {
-		const child = spawn('git', args, { cwd, env: { ...process.env, ...options.env }, windowsHide: true });
+		const child = spawn('git', [...location, ...args], {
+			cwd: repository.root,
+			env: { ...process.env, ...options.env },
+			windowsHide: true,
+		});
 		const output: Buffer[] = [];
 		const errorOutput: Buffer[] = [];
 		child.stdout.on('data', (chunk: Buffer) => output.push(chunk));
@@ -42,8 +56,15 @@ function run(cwd: string, args: string[], options: { input?: string; env?: NodeJ
 	});
 }
 
-async function runText(cwd: string, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): Promise<string> {
-	return (await run(cwd, args, options)).toString('utf8');
+export async function runText(repository: Repository, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): Promise<string> {
+	return (await run(repository, args, options)).toString('utf8');
+}
+
+/** 안내 문구에 넣을 git 명령 앞부분. */
+export function commandPrefix(repository: Repository): string {
+	return repository.gitDir
+		? `git -C "${repository.root}" --git-dir="${repository.gitDir}" --work-tree="${repository.root}"`
+		: 'git';
 }
 
 /**
@@ -54,8 +75,8 @@ export async function repositoryRoot(folder: string): Promise<string | undefined
 	let topLevel: string;
 	let candidate: string;
 	try {
-		topLevel = path.resolve((await runText(folder, ['rev-parse', '--show-toplevel'])).trim());
-		candidate = path.resolve(folder, (await runText(folder, ['rev-parse', '--show-cdup'])).trim());
+		topLevel = path.resolve((await runText({ root: folder }, ['rev-parse', '--show-toplevel'])).trim());
+		candidate = path.resolve(folder, (await runText({ root: folder }, ['rev-parse', '--show-cdup'])).trim());
 	} catch {
 		return undefined;
 	}
@@ -70,17 +91,17 @@ function samePath(left: string, right: string): boolean {
 	return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
-export async function resolveCommit(root: string, ref: string): Promise<string | undefined> {
+export async function resolveCommit(repository: Repository, ref: string): Promise<string | undefined> {
 	try {
-		return (await runText(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).trim() || undefined;
+		return (await runText(repository, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).trim() || undefined;
 	} catch {
 		return undefined;
 	}
 }
 
 /** 작업 트리 전체(무시 파일 제외)를 커밋 객체로 만든다. 실제 인덱스와 브랜치는 건드리지 않는다. */
-export async function snapshotWorkingTree(root: string, parent: string | undefined, message: string): Promise<string> {
-	const realIndex = path.resolve(root, (await runText(root, ['rev-parse', '--git-path', 'index'])).trim());
+export async function snapshotWorkingTree(repository: Repository, parent: string | undefined, message: string): Promise<string> {
+	const realIndex = path.resolve(repository.root, (await runText(repository, ['rev-parse', '--git-path', 'index'])).trim());
 	const temporaryFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'type-along-'));
 	const temporaryIndex = path.join(temporaryFolder, 'index');
 	try {
@@ -93,25 +114,25 @@ export async function snapshotWorkingTree(root: string, parent: string | undefin
 			}
 		}
 		const env = { GIT_INDEX_FILE: temporaryIndex };
-		await run(root, ['add', '-A'], { env });
-		const tree = (await runText(root, ['write-tree'], { env })).trim();
+		await run(repository, ['add', '-A'], { env });
+		const tree = (await runText(repository, ['write-tree'], { env })).trim();
 		const args = ['commit-tree', tree, '-m', message];
 		if (parent) {
 			args.push('-p', parent);
 		}
-		return (await runText(root, args, { env: SNAPSHOT_IDENTITY })).trim();
+		return (await runText(repository, args, { env: SNAPSHOT_IDENTITY })).trim();
 	} finally {
 		await fs.rm(temporaryFolder, { recursive: true, force: true });
 	}
 }
 
-export async function updateRef(root: string, ref: string, commit: string): Promise<void> {
-	await run(root, ['update-ref', ref, commit]);
+export async function updateRef(repository: Repository, ref: string, commit: string): Promise<void> {
+	await run(repository, ['update-ref', ref, commit]);
 }
 
-export async function deleteRef(root: string, ref: string): Promise<void> {
-	if (await resolveCommit(root, ref)) {
-		await run(root, ['update-ref', '-d', ref]);
+export async function deleteRef(repository: Repository, ref: string): Promise<void> {
+	if (await resolveCommit(repository, ref)) {
+		await run(repository, ['update-ref', '-d', ref]);
 	}
 }
 
@@ -121,10 +142,10 @@ const REGULAR_FILE_MODES = new Set(['100644', '100755']);
  * 두 커밋 사이에 추가, 수정, 삭제된 일반 텍스트 파일.
  * 바이너리, 하위 저장소(gitlink), 심볼릭 링크는 뺀다. 수정은 전후 모두 일반 파일일 때만 넣는다.
  */
-export async function changedFiles(root: string, base: string, target: string): Promise<ChangedFile[]> {
+export async function changedFiles(repository: Repository, base: string, target: string): Promise<ChangedFile[]> {
 	const common = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '-z'];
-	const raw = (await runText(root, [...common, '--raw', base, target])).split('\0');
-	const numstat = (await runText(root, [...common, '--numstat', base, target])).split('\0');
+	const raw = (await runText(repository, [...common, '--raw', base, target])).split('\0');
+	const numstat = (await runText(repository, [...common, '--numstat', base, target])).split('\0');
 	const binary = new Set(numstat.filter((entry) => entry.startsWith('-\t-\t')).map((entry) => entry.slice(4)));
 	const files: ChangedFile[] = [];
 	for (let index = 0; index + 1 < raw.length; index += 2) {
@@ -140,16 +161,16 @@ export async function changedFiles(root: string, base: string, target: string): 
 	return files;
 }
 
-export async function readFile(root: string, commit: string, file: string): Promise<string> {
-	return runText(root, ['cat-file', 'blob', `${commit}:${file}`]);
+export async function readFile(repository: Repository, commit: string, file: string): Promise<string> {
+	return runText(repository, ['cat-file', 'blob', `${commit}:${file}`]);
 }
 
 /** 커밋에 있는 파일 내용으로 작업 트리만 되돌린다. 인덱스는 그대로 둔다. */
-export async function restoreWorkingTree(root: string, source: string, files: string[]): Promise<void> {
+export async function restoreWorkingTree(repository: Repository, source: string, files: string[]): Promise<void> {
 	if (files.length === 0) {
 		return;
 	}
-	await run(root, ['restore', `--source=${source}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+	await run(repository, ['restore', `--source=${source}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], {
 		input: files.join('\0'),
 		env: { GIT_LITERAL_PATHSPECS: '1' },
 	});

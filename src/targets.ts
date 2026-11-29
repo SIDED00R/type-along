@@ -1,5 +1,5 @@
 import { normalizeLineEndings } from './aligner';
-import { ChangedFile, readFile } from './git';
+import { ChangedFile, readFile, Repository } from './git';
 
 /** 맨 앞 UTF-8 BOM(U+FEFF)을 뗀다. VS Code 문서 텍스트에는 BOM 이 없다. */
 export function withoutByteOrderMark(text: string): string {
@@ -10,10 +10,10 @@ export function withoutByteOrderMark(text: string): string {
 export class Targets {
 	private constructor(private readonly texts: Map<string, string>) {}
 
-	static async load(root: string, targetCommit: string, files: ChangedFile[]): Promise<Targets> {
+	static async load(repository: Repository, targetCommit: string, files: ChangedFile[]): Promise<Targets> {
 		const texts = new Map<string, string>();
 		for (const file of files) {
-			const text = file.status === 'D' ? '' : await readFile(root, targetCommit, file.path);
+			const text = file.status === 'D' ? '' : await readFile(repository, targetCommit, file.path);
 			texts.set(file.path, normalizeLineEndings(withoutByteOrderMark(text)));
 		}
 		return new Targets(texts);

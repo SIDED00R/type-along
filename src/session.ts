@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { align, matchFinalNewline, normalizeLineEndings, offsetAt, Op, spots } from './aligner';
 import * as git from './git';
+import * as storage from './storage';
 import { Targets, withoutByteOrderMark } from './targets';
 
 export interface Alignment {
@@ -25,7 +26,7 @@ export interface FileProgress {
 export type EndChoice = 'fill' | 'keep';
 
 interface ActiveSession {
-	root: string;
+	repository: git.Repository;
 	base: string;
 	target: string;
 	files: git.ChangedFile[];
@@ -39,6 +40,7 @@ const PROGRESS_DELAY_MS = 50;
 export class Session implements vscode.Disposable {
 	private active: ActiveSession | undefined;
 	private starting = false;
+	private settingBase = false;
 	private readonly alignments = new Map<string, { version: number; alignment: Alignment }>();
 	private progressTimer: NodeJS.Timeout | undefined;
 	private readonly activeChanged = new vscode.EventEmitter<boolean>();
@@ -82,6 +84,16 @@ export class Session implements vscode.Disposable {
 		return this.active?.target;
 	}
 
+	/** 진행 중인 세션이 저장 폴더의 숨은 저장소를 쓰는지. */
+	get usesStorageFolder(): boolean {
+		return this.active?.repository.gitDir !== undefined;
+	}
+
+	/** 기준점 잡기나 따라치기 시작이 진행 중인지. */
+	get isWorking(): boolean {
+		return this.starting || this.settingBase;
+	}
+
 	/** 파일의 정답(LLM 버전) 텍스트. 줄바꿈은 LF 다. */
 	targetText(file: git.ChangedFile): string {
 		return this.active?.targets.text(file.path) ?? '';
@@ -92,38 +104,51 @@ export class Session implements vscode.Disposable {
 		if (this.active) {
 			return;
 		}
-		const root = await git.repositoryRoot(folder);
-		const target = root && await git.resolveCommit(root, git.TARGET_REF);
-		if (!root || !target) {
+		for (const repository of await this.repositories(folder)) {
+			const target = await git.resolveCommit(repository, git.TARGET_REF);
+			if (!target) {
+				continue;
+			}
+			const base = await git.resolveCommit(repository, git.BASE_REF) ?? await git.resolveCommit(repository, `${target}^`);
+			if (!base) {
+				return;
+			}
+			const files = await git.changedFiles(repository, base, target);
+			this.open(repository, base, target, files, await Targets.load(repository, target, files));
 			return;
 		}
-		const base = await git.resolveCommit(root, git.BASE_REF) ?? await git.resolveCommit(root, `${target}^`);
-		if (!base) {
-			return;
-		}
-		const files = await git.changedFiles(root, base, target);
-		this.open(root, base, target, files, await Targets.load(root, target, files));
 	}
 
-	async setBase(folder: string): Promise<void> {
-		const root = await this.requireRoot(folder);
-		if (!root) {
-			return;
+	/** folder 가 git 저장소 안이면 그 저장소에, 아니면 고른 폴더를 저장 폴더의 숨은 저장소에 기준점을 잡는다. */
+	async setBase(folder: string, chosen?: string): Promise<void> {
+		this.settingBase = true;
+		try {
+			await this.setBaseIn(folder, chosen);
+		} finally {
+			this.settingBase = false;
 		}
+	}
+
+	private async setBaseIn(folder: string, chosen?: string): Promise<void> {
 		if (this.active) {
 			vscode.window.showWarningMessage('따라치기 중에는 기준점을 잡을 수 없어요. 먼저 Type Along: 세션 끝내기를 실행하세요.');
 			return;
 		}
-		if (await git.resolveCommit(root, git.TARGET_REF)) {
+		const root = await git.repositoryRoot(folder);
+		const repository = root ? { root } : await storage.prepareRepository(folder, chosen);
+		if (!repository) {
+			return;
+		}
+		if (await git.resolveCommit(repository, git.TARGET_REF)) {
 			vscode.window.showWarningMessage('끝내지 않은 따라치기 세션이 남아 있어서 기준점을 잡을 수 없어요. '
 				+ 'Type Along: 따라치기 시작으로 그 세션을 연 뒤 끝내세요.');
 			return;
 		}
-		if (!this.requireSaved(root)) {
+		if (!this.requireSaved(repository.root)) {
 			return;
 		}
-		const head = await git.resolveCommit(root, 'HEAD');
-		await git.updateRef(root, git.BASE_REF, await git.snapshotWorkingTree(root, head, 'type-along base'));
+		const head = await git.resolveCommit(repository, 'HEAD');
+		await git.updateRef(repository, git.BASE_REF, await git.snapshotWorkingTree(repository, head, 'type-along base'));
 		vscode.window.showInformationMessage('지금 상태를 기준점으로 잡았어요. LLM 작업이 끝나면 Type Along: 따라치기 시작을 실행하세요.');
 	}
 
@@ -145,23 +170,29 @@ export class Session implements vscode.Disposable {
 	 * 끝내지 않은 세션의 target ref 가 있으면 덮어쓰지 않고 이어서 연다.
 	 */
 	private async startSession(folder: string, confirm: boolean): Promise<void> {
-		const root = await this.requireRoot(folder);
-		if (!root || !this.requireSaved(root)) {
+		const repositories = await this.repositories(folder);
+		for (const candidate of repositories) {
+			const kept = await git.resolveCommit(candidate, git.TARGET_REF);
+			if (kept) {
+				if (this.requireSaved(candidate.root)) {
+					await this.resumeKept(folder, candidate, kept);
+				}
+				return;
+			}
+		}
+		const repository = await this.chooseRepository(folder, repositories);
+		if (!repository || !this.requireSaved(repository.root)) {
 			return;
 		}
-		const kept = await git.resolveCommit(root, git.TARGET_REF);
-		if (kept) {
-			await this.resumeKept(folder, kept);
-			return;
-		}
-		const savedBase = await git.resolveCommit(root, git.BASE_REF);
-		const base = savedBase ?? await git.resolveCommit(root, 'HEAD');
+		const savedBase = await git.resolveCommit(repository, git.BASE_REF);
+		const base = savedBase ?? await git.resolveCommit(repository, 'HEAD');
 		if (!base) {
 			vscode.window.showWarningMessage('기준점이 없어요. LLM에게 일을 시키기 전에 커밋하거나 Type Along: 기준점 잡기를 실행하세요.');
 			return;
 		}
-		let target = await git.snapshotWorkingTree(root, base, 'type-along target');
-		let files = await git.changedFiles(root, base, target);
+		await storage.refreshExcludes(repository);
+		let target = await git.snapshotWorkingTree(repository, base, 'type-along target');
+		let files = await git.changedFiles(repository, base, target);
 		if (files.length === 0) {
 			vscode.window.showInformationMessage('기준점과 달라진 파일이 없어요.');
 			return;
@@ -171,8 +202,8 @@ export class Session implements vscode.Disposable {
 				return;
 			}
 			// 확인 창이 떠 있는 동안 디스크에 쓰인 내용도 보관하도록 다시 스냅샷한다.
-			const again = await git.snapshotWorkingTree(root, base, 'type-along target');
-			const againFiles = await git.changedFiles(root, base, again);
+			const again = await git.snapshotWorkingTree(repository, base, 'type-along target');
+			const againFiles = await git.changedFiles(repository, base, again);
 			if (!sameFiles(files, againFiles)) {
 				vscode.window.showWarningMessage('확인하는 동안 바뀐 파일 목록이 달라졌어요. LLM 작업이 끝난 뒤 다시 실행하세요.');
 				return;
@@ -180,36 +211,70 @@ export class Session implements vscode.Disposable {
 			target = again;
 			files = againFiles;
 		}
-		const targets = await Targets.load(root, target, files);
-		if (this.active || await git.resolveCommit(root, git.TARGET_REF)) {
+		const targets = await Targets.load(repository, target, files);
+		if (this.active || await git.resolveCommit(repository, git.TARGET_REF)) {
 			vscode.window.showWarningMessage('그사이 다른 따라치기 세션이 열렸어요. 다시 실행하세요.');
 			return;
 		}
-		await git.updateRef(root, git.TARGET_REF, target);
+		await git.updateRef(repository, git.TARGET_REF, target);
 		if (!savedBase) {
-			await git.updateRef(root, git.BASE_REF, base);
+			await git.updateRef(repository, git.BASE_REF, base);
 		}
 		try {
-			await git.restoreWorkingTree(root, base, files.filter((file) => file.status !== 'A').map((file) => file.path));
+			await git.restoreWorkingTree(repository, base, files.filter((file) => file.status !== 'A').map((file) => file.path));
 			for (const file of files.filter((file) => file.status === 'A')) {
-				await fs.writeFile(path.join(root, file.path), '');
+				await fs.writeFile(path.join(repository.root, file.path), '');
 			}
 		} catch (error) {
 			const commit = target.slice(0, 10);
 			throw new Error(`작업 트리를 되돌리다 실패했어요(${errorMessage(error)}). LLM 버전은 커밋 ${commit}에 보관돼 있어요. `
-				+ `Type Along: 따라치기 시작을 다시 실행하면 이어서 열고, 되살리려면 git restore --source=${commit} -- <경로>`);
+				+ `Type Along: 따라치기 시작을 다시 실행하면 이어서 열고, `
+				+ `되살리려면 ${git.commandPrefix(repository)} restore --source=${commit} -- <경로>`);
 		}
-		this.open(root, base, target, files, targets);
+		this.open(repository, base, target, files, targets);
 	}
 
-	private async resumeKept(folder: string, kept: string): Promise<void> {
+	/**
+	 * 따라칠 저장소. git 저장소면 그것을, 숨은 저장소면 기준점이 있는 것 중 하나를 고른다.
+	 * 기준점이 있는 숨은 저장소가 여럿이면 사용자에게 묻는다.
+	 */
+	private async chooseRepository(folder: string, repositories: git.Repository[]): Promise<git.Repository | undefined> {
+		if (repositories.length === 1 && !repositories[0].gitDir) {
+			return repositories[0];
+		}
+		const based: git.Repository[] = [];
+		for (const repository of repositories) {
+			if (await git.resolveCommit(repository, git.BASE_REF)) {
+				based.push(repository);
+			}
+		}
+		if (based.length === 0) {
+			vscode.window.showWarningMessage('기준점이 없어요. LLM에게 일을 시키기 전에 Type Along: 기준점 잡기를 실행하세요.');
+			return undefined;
+		}
+		if (based.length === 1) {
+			return based[0];
+		}
+		const picked = await vscode.window.showQuickPick(
+			based.map((repository) => ({
+				label: path.relative(folder, repository.root) || path.basename(repository.root),
+				description: repository.root,
+				repository,
+			})),
+			{ placeHolder: '따라칠 폴더를 고르세요' },
+		);
+		return picked?.repository;
+	}
+
+	private async resumeKept(folder: string, repository: git.Repository, kept: string): Promise<void> {
 		const commit = kept.slice(0, 10);
+		const command = git.commandPrefix(repository);
 		try {
 			await this.resume(folder);
 		} catch (error) {
 			throw new Error(`끝내지 않은 따라치기 세션(커밋 ${commit})을 열지 못했어요(${errorMessage(error)}). `
-				+ `되살리려면 git restore --source=${commit} -- <경로>, `
-				+ `세션을 버리려면 git update-ref -d ${git.TARGET_REF} 와 git update-ref -d ${git.BASE_REF}`);
+				+ `되살리려면 ${command} restore --source=${commit} -- <경로>, `
+				+ `세션을 버리려면 ${command} update-ref -d ${git.TARGET_REF} 와 ${command} update-ref -d ${git.BASE_REF}`);
 		}
 		if (this.active) {
 			vscode.window.showInformationMessage('끝내지 않은 따라치기 세션이 있어서 이어서 열었어요. 새로 시작하려면 먼저 Type Along: 세션 끝내기를 실행하세요.');
@@ -234,15 +299,16 @@ export class Session implements vscode.Disposable {
 		if (fill) {
 			await this.fill(active, unfinished);
 		}
-		await git.deleteRef(active.root, git.TARGET_REF);
-		await git.deleteRef(active.root, git.BASE_REF);
+		await git.deleteRef(active.repository, git.TARGET_REF);
+		await git.deleteRef(active.repository, git.BASE_REF);
 		this.close();
 		if (fill) {
 			vscode.window.showInformationMessage('따라치기를 끝냈어요. 다 치지 못한 파일은 LLM 버전으로 채웠어요.');
 		} else if (unfinished.length > 0) {
 			const commit = active.target.slice(0, 10);
 			vscode.window.showInformationMessage(`따라치기를 끝냈어요. LLM 버전은 커밋 ${commit}에 있어요. `
-				+ `이 커밋을 가리키는 ref 가 없어 2주가 지나면 git gc 가 지울 수 있으니, 필요하면 git restore --source=${commit} -- <경로> 로 되살리세요.`);
+				+ `이 커밋을 가리키는 ref 가 없어 2주가 지나면 git gc 가 지울 수 있으니, `
+				+ `필요하면 ${git.commandPrefix(active.repository)} restore --source=${commit} -- <경로> 로 되살리세요.`);
 		} else {
 			vscode.window.showInformationMessage('따라치기를 끝냈어요. 모든 파일을 다 쳤어요.');
 		}
@@ -252,12 +318,12 @@ export class Session implements vscode.Disposable {
 		if (!this.active || uri.scheme !== 'file') {
 			return undefined;
 		}
-		const relative = path.relative(this.active.root, uri.fsPath).split(path.sep).join('/');
+		const relative = path.relative(this.active.repository.root, uri.fsPath).split(path.sep).join('/');
 		return this.active.files.find((file) => file.path === relative);
 	}
 
 	uriFor(file: git.ChangedFile): vscode.Uri {
-		return vscode.Uri.file(path.join(this.active?.root ?? '', file.path));
+		return vscode.Uri.file(path.join(this.active?.repository.root ?? '', file.path));
 	}
 
 	/** 열린 문서와 정답의 diff. 문서 version 과 커서 위치가 같으면 계산해 둔 것을 돌려준다. */
@@ -312,9 +378,9 @@ export class Session implements vscode.Disposable {
 		return vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
 	}
 
-	private open(root: string, base: string, target: string, files: git.ChangedFile[], targets: Targets): void {
+	private open(repository: git.Repository, base: string, target: string, files: git.ChangedFile[], targets: Targets): void {
 		this.active?.watcher.dispose();
-		const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**/*'));
+		const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(repository.root, '**/*'));
 		const onFileEvent = (uri: vscode.Uri) => {
 			if (this.fileFor(uri)) {
 				this.scheduleProgress();
@@ -323,7 +389,7 @@ export class Session implements vscode.Disposable {
 		watcher.onDidCreate(onFileEvent);
 		watcher.onDidChange(onFileEvent);
 		watcher.onDidDelete(onFileEvent);
-		this.active = { root, base, target, files, targets, watcher };
+		this.active = { repository, base, target, files, targets, watcher };
 		this.alignments.clear();
 		this.activeChanged.fire(true);
 	}
@@ -340,12 +406,10 @@ export class Session implements vscode.Disposable {
 		this.progressTimer = setTimeout(() => this.progressChanged.fire(), PROGRESS_DELAY_MS);
 	}
 
-	private async requireRoot(folder: string): Promise<string | undefined> {
+	/** folder 가 든 git 저장소. 없으면 저장 폴더의 숨은 저장소 중 작업 폴더가 folder 안에 있는 것들. */
+	private async repositories(folder: string): Promise<git.Repository[]> {
 		const root = await git.repositoryRoot(folder);
-		if (!root) {
-			vscode.window.showWarningMessage('git 저장소가 필요해요. 이 폴더에서 git init 을 실행한 뒤 다시 시도하세요.');
-		}
-		return root;
+		return root ? [{ root }] : storage.repositoriesWithin(folder);
 	}
 
 	/** 스냅샷은 디스크 내용으로 만들기 때문에 저장 안 된 문서가 있으면 멈춘다. */
@@ -411,7 +475,7 @@ export class Session implements vscode.Disposable {
 				throw new Error(`${vscode.workspace.asRelativePath(document.uri)} 를 저장하지 못했어요. 다시 실행하세요.`);
 			}
 		}
-		await git.restoreWorkingTree(active.root, active.target, closedFiles);
+		await git.restoreWorkingTree(active.repository, active.target, closedFiles);
 	}
 }
 
