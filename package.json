@@ -2,7 +2,7 @@
   "name": "type-along",
   "displayName": "Type Along",
   "description": "LLM이 만들거나 고친 코드를 회색 글자로 보며 따라 치는 연습 확장",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "sided00r",
   "icon": "images/icon.png",
   "license": "MIT",
