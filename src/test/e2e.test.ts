@@ -576,7 +576,7 @@ suite('Type Along', () => {
 		assert.strictEqual(git('show', `${target}:m6keep/calc.go`), CALC_LLM);
 	});
 
-	test('다 치고 저장하면 세션이 끝나고, git 저장소는 기준점 ref 도 지워 다음 시작이 HEAD 를 기준점으로 쓴다', async () => {
+	test('다 치고 저장하면 세션이 끝나고, git 저장소는 target·기준점 ref 를 모두 지운다', async () => {
 		writeFile('finish/a.txt', 'a\n');
 		commitAll('finish base');
 		writeFile('finish/a.txt', 'a\nA\n');
@@ -595,6 +595,25 @@ suite('Type Along', () => {
 		assert.strictEqual(readFile('finish/a.txt'), 'a\nA\n');
 		assert.throws(() => git('rev-parse', '--verify', '--quiet', 'refs/type-along/target'));
 		assert.throws(() => git('rev-parse', '--verify', '--quiet', 'refs/type-along/base'));
+	});
+
+	test('LLM 이 지운 파일이 든 폴더를 VS Code 에서 폴더째 지워도 다 친 세션이 끝난다', async () => {
+		writeFile('folder-delete/keep.txt', 'keep\n');
+		writeFile('folder-delete/old/a.txt', 'old\n');
+		commitAll('folder-delete base');
+		rmSync(path.join(root, 'folder-delete/old'), { recursive: true });
+		const api = await start();
+		assert.deepStrictEqual(api.session.files.map((file) => `${file.status} ${file.path}`), ['D folder-delete/old/a.txt']);
+		const edit = new vscode.WorkspaceEdit();
+		edit.deleteFile(vscode.Uri.file(path.join(root, 'folder-delete', 'old')), { recursive: true });
+
+		assert.ok(await vscode.workspace.applyEdit(edit));
+		for (let wait = 0; wait < 50 && api.session.isActive; wait++) {
+			await sleep(100);
+		}
+
+		assert.strictEqual(api.session.isActive, false, '폴더째 지웠는데 끝나지 않음');
+		assert.throws(() => git('rev-parse', '--verify', '--quiet', 'refs/type-along/target'));
 	});
 
 	test('M6: 열린 파일 없이 LLM 버전으로 채워도 끝난다', async () => {
