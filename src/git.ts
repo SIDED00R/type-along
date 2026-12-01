@@ -101,6 +101,50 @@ export async function resolveCommit(repository: Repository, ref: string): Promis
 
 /** 작업 트리 전체(무시 파일 제외)를 커밋 객체로 만든다. 실제 인덱스와 브랜치는 건드리지 않는다. */
 export async function snapshotWorkingTree(repository: Repository, parent: string | undefined, message: string): Promise<string> {
+	return commitTree(repository, await writeWorkingTree(repository), parent, message);
+}
+
+/**
+ * source 커밋의 트리에서 files 경로만 작업 트리 내용으로 바꾼 커밋을 만든다. 실제 인덱스와 브랜치는 건드리지 않는다.
+ * files 는 source 에 있는 경로여야 하고, 비어 있으면 source 의 트리를 그대로 쓴다. 경로는 글롭이 아닌 그대로의 경로로 다룬다.
+ */
+export async function snapshotPaths(
+	repository: Repository,
+	source: string,
+	files: string[],
+	parent: string | undefined,
+	message: string,
+): Promise<string> {
+	const temporaryFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'type-along-'));
+	const env = { GIT_INDEX_FILE: path.join(temporaryFolder, 'index'), GIT_LITERAL_PATHSPECS: '1' };
+	try {
+		await run(repository, ['read-tree', source], { env });
+		// 빈 pathspec 으로 add -A 를 부르면 작업 트리 전체가 들어간다.
+		if (files.length > 0) {
+			const input = files.join('\0');
+			await run(repository, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], { input, env });
+		}
+		return commitTree(repository, (await runText(repository, ['write-tree'], { env })).trim(), parent, message);
+	} finally {
+		await fs.rm(temporaryFolder, { recursive: true, force: true });
+	}
+}
+
+async function commitTree(
+	repository: Repository,
+	tree: string,
+	parent: string | undefined,
+	message: string,
+): Promise<string> {
+	const args = ['commit-tree', tree, '-m', message];
+	if (parent) {
+		args.push('-p', parent);
+	}
+	return (await runText(repository, args, { env: SNAPSHOT_IDENTITY })).trim();
+}
+
+/** 작업 트리 전체(무시 파일 제외)를 tree 객체로 만든다. 실제 인덱스는 건드리지 않는다. */
+export async function writeWorkingTree(repository: Repository): Promise<string> {
 	const realIndex = path.resolve(repository.root, (await runText(repository, ['rev-parse', '--git-path', 'index'])).trim());
 	const temporaryFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'type-along-'));
 	const temporaryIndex = path.join(temporaryFolder, 'index');
@@ -115,12 +159,7 @@ export async function snapshotWorkingTree(repository: Repository, parent: string
 		}
 		const env = { GIT_INDEX_FILE: temporaryIndex };
 		await run(repository, ['add', '-A'], { env });
-		const tree = (await runText(repository, ['write-tree'], { env })).trim();
-		const args = ['commit-tree', tree, '-m', message];
-		if (parent) {
-			args.push('-p', parent);
-		}
-		return (await runText(repository, args, { env: SNAPSHOT_IDENTITY })).trim();
+		return (await runText(repository, ['write-tree'], { env })).trim();
 	} finally {
 		await fs.rm(temporaryFolder, { recursive: true, force: true });
 	}
@@ -139,7 +178,7 @@ export async function deleteRef(repository: Repository, ref: string): Promise<vo
 const REGULAR_FILE_MODES = new Set(['100644', '100755']);
 
 /**
- * 두 커밋 사이에 추가, 수정, 삭제된 일반 텍스트 파일.
+ * 두 커밋(tree 도 된다) 사이에 추가, 수정, 삭제된 일반 텍스트 파일.
  * 바이너리, 하위 저장소(gitlink), 심볼릭 링크는 뺀다. 수정은 전후 모두 일반 파일일 때만 넣는다.
  */
 export async function changedFiles(repository: Repository, base: string, target: string): Promise<ChangedFile[]> {

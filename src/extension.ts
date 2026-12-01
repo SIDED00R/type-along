@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { AutoFinish } from './autoFinish';
 import { ChangedFilesView } from './changedFilesView';
 import { RedDecorations } from './decorations';
 import { GhostProvider } from './ghostProvider';
@@ -44,6 +45,7 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
 		status,
 		new TargetSync(session),
 		new NewlineHint(session),
+		new AutoFinish(session, report),
 		vscode.window.createTreeView('typeAlong.files', { treeDataProvider: view }),
 		vscode.languages.registerInlineCompletionItemProvider({ scheme: 'file' }, ghost),
 		vscode.languages.registerCompletionItemProvider({ scheme: 'file' }, new NextWordCompletion(session), '.'),
