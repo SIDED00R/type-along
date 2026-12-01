@@ -51,6 +51,7 @@ export class Session implements vscode.Disposable {
 	private active: ActiveSession | undefined;
 	private starting = false;
 	private settingBase = false;
+	private ending = false;
 	private readonly alignments = new Map<string, { version: number; alignment: Alignment }>();
 	private progressTimer: NodeJS.Timeout | undefined;
 	private readonly activeChanged = new vscode.EventEmitter<boolean>();
@@ -253,7 +254,7 @@ export class Session implements vscode.Disposable {
 
 	/**
 	 * 따라칠 저장소. git 저장소면 그것을, 숨은 저장소면 기준점이 있는 것 중 하나를 고른다.
-	 * 기준점이 있는 숨은 저장소가 여럿이면 사용자에게 묻는다.
+	 * 기준점이 있는 숨은 저장소가 여럿이면 작업 트리가 기준점과 달라진 것만 남기고, 그것도 여럿이면 사용자에게 묻는다.
 	 */
 	private async chooseRepository(folder: string, repositories: git.Repository[]): Promise<git.Repository | undefined> {
 		if (repositories.length === 1 && !repositories[0].gitDir) {
@@ -272,8 +273,23 @@ export class Session implements vscode.Disposable {
 		if (based.length === 1) {
 			return based[0];
 		}
+		// 다 쳐서 끝낸 폴더에도 기준점이 남으므로 기준점과 같은 폴더는 고를 거리에서 뺀다.
+		const changed: git.Repository[] = [];
+		for (const repository of based) {
+			await storage.refreshExcludes(repository);
+			if (!await git.workingTreeMatches(repository, git.BASE_REF)) {
+				changed.push(repository);
+			}
+		}
+		if (changed.length === 0) {
+			vscode.window.showInformationMessage('기준점과 달라진 파일이 없어요.');
+			return undefined;
+		}
+		if (changed.length === 1) {
+			return changed[0];
+		}
 		const picked = await vscode.window.showQuickPick(
-			based.map((repository) => ({
+			changed.map((repository) => ({
 				label: path.relative(folder, repository.root) || path.basename(repository.root),
 				description: repository.root,
 				repository,
@@ -304,6 +320,51 @@ export class Session implements vscode.Disposable {
 			vscode.window.showInformationMessage('따라치기 중이 아니에요.');
 			return;
 		}
+		if (this.ending) {
+			return;
+		}
+		this.ending = true;
+		try {
+			await this.endSession(active, choice);
+		} finally {
+			this.ending = false;
+		}
+	}
+
+	/**
+	 * 따라칠 파일을 모두 다 치고 저장했으면 세션을 끝낸다. 숨은 저장소면 지금 작업 트리를 다음 기준점으로 남기고,
+	 * git 저장소면 기준점 ref 를 지워 다음 시작이 HEAD 를 기준점으로 쓰게 한다.
+	 */
+	async finishIfComplete(): Promise<void> {
+		const active = this.active;
+		if (!active || this.ending || !this.isComplete()) {
+			return;
+		}
+		this.ending = true;
+		const { repository } = active;
+		try {
+			let next: string | undefined;
+			if (repository.gitDir) {
+				await storage.refreshExcludes(repository);
+				next = await git.snapshotWorkingTree(repository, await git.resolveCommit(repository, 'HEAD'), 'type-along base');
+			}
+			// target 을 먼저 지운다. 기준점을 바꾸다 실패해도 이전 기준점이 남아 다음 시작이 더 많이 되돌릴 뿐이다.
+			await git.deleteRef(repository, git.TARGET_REF);
+			if (next) {
+				await git.updateRef(repository, git.BASE_REF, next);
+			} else {
+				await git.deleteRef(repository, git.BASE_REF);
+			}
+			this.close();
+		} finally {
+			this.ending = false;
+		}
+		vscode.window.showInformationMessage(repository.gitDir
+			? '모든 파일을 다 쳐서 따라치기를 끝냈어요. 지금 상태를 다음 기준점으로 잡았으니 LLM에게 다시 시킨 뒤 따라치기 시작을 누르세요.'
+			: '모든 파일을 다 쳐서 따라치기를 끝냈어요. 다음에 따라 치려면 LLM에게 시키기 전에 커밋하거나 기준점을 잡으세요.');
+	}
+
+	private async endSession(active: ActiveSession, choice?: EndChoice): Promise<void> {
 		const unfinished = active.files.filter((file) => !this.progress(file).done);
 		let fill = false;
 		if (unfinished.length > 0) {
@@ -377,6 +438,12 @@ export class Session implements vscode.Disposable {
 		}
 		const practice = practiceOf(alignment);
 		return { done: practice.done, remaining: practice.spots.length };
+	}
+
+	/** 세션 파일이 모두 다 쳐졌고 저장 안 된 세션 문서가 없는지. 숨은 저장소의 다음 기준점은 디스크 내용으로 만들기 때문에 저장까지 본다. */
+	private isComplete(): boolean {
+		const dirty = vscode.workspace.textDocuments.some((document) => document.isDirty && this.fileFor(document.uri));
+		return !dirty && this.files.every((file) => this.progress(file).done);
 	}
 
 	/** 열린 문서가 있으면 그 내용으로, 없으면 디스크 파일로 계산한 diff. */

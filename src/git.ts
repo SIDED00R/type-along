@@ -101,6 +101,21 @@ export async function resolveCommit(repository: Repository, ref: string): Promis
 
 /** 작업 트리 전체(무시 파일 제외)를 커밋 객체로 만든다. 실제 인덱스와 브랜치는 건드리지 않는다. */
 export async function snapshotWorkingTree(repository: Repository, parent: string | undefined, message: string): Promise<string> {
+	const args = ['commit-tree', await writeWorkingTree(repository), '-m', message];
+	if (parent) {
+		args.push('-p', parent);
+	}
+	return (await runText(repository, args, { env: SNAPSHOT_IDENTITY })).trim();
+}
+
+/** 작업 트리 전체(무시 파일 제외)가 commit 과 같은 내용인지. */
+export async function workingTreeMatches(repository: Repository, commit: string): Promise<boolean> {
+	const committed = (await runText(repository, ['rev-parse', `${commit}^{tree}`])).trim();
+	return await writeWorkingTree(repository) === committed;
+}
+
+/** 작업 트리 전체(무시 파일 제외)를 tree 객체로 만든다. 실제 인덱스는 건드리지 않는다. */
+async function writeWorkingTree(repository: Repository): Promise<string> {
 	const realIndex = path.resolve(repository.root, (await runText(repository, ['rev-parse', '--git-path', 'index'])).trim());
 	const temporaryFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'type-along-'));
 	const temporaryIndex = path.join(temporaryFolder, 'index');
@@ -115,12 +130,7 @@ export async function snapshotWorkingTree(repository: Repository, parent: string
 		}
 		const env = { GIT_INDEX_FILE: temporaryIndex };
 		await run(repository, ['add', '-A'], { env });
-		const tree = (await runText(repository, ['write-tree'], { env })).trim();
-		const args = ['commit-tree', tree, '-m', message];
-		if (parent) {
-			args.push('-p', parent);
-		}
-		return (await runText(repository, args, { env: SNAPSHOT_IDENTITY })).trim();
+		return (await runText(repository, ['write-tree'], { env })).trim();
 	} finally {
 		await fs.rm(temporaryFolder, { recursive: true, force: true });
 	}

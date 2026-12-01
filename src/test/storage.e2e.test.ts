@@ -208,6 +208,79 @@ suite('Type Along 저장 폴더', () => {
 		assert.strictEqual(readFile('pick-a/a.txt'), 'LLM\n', '고르지 않은 폴더는 그대로');
 	});
 
+	test('기준점을 잡은 폴더가 여럿이어도 기준점과 달라진 폴더가 하나면 묻지 않고 그 폴더로 따라친다', async () => {
+		await useStorage('first');
+		for (const project of ['quiet-a', 'quiet-b']) {
+			writeFile(`${project}/a.txt`, 'base\n');
+			await setBase(project);
+		}
+		writeFile('quiet-b/a.txt', 'LLM\n');
+
+		const starting = vscode.commands.executeCommand('typeAlong.start', { confirm: false });
+		const asked = await Promise.race([starting.then(() => false), sleep(5000).then(() => true)]);
+		if (asked) {
+			await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+			await starting;
+		}
+
+		assert.strictEqual(asked, false, '기준점과 같은 폴더까지 고르게 함');
+		const { session } = await typeAlong();
+		assert.ok(session.isActive, '세션이 시작되지 않음');
+		assert.strictEqual(session.uriFor(session.files[0]).fsPath, path.join(workspace, 'quiet-b', 'a.txt'));
+	});
+
+	test('다 치고 모두 저장하면 세션이 끝나고 그 상태가 다음 기준점이 되어, LLM 이 다시 고친 곳만 따라친다', async () => {
+		const store = await useStorage('first');
+		writeFile('again/a.txt', 'a\n');
+		writeFile('again/b.txt', 'b\n');
+		await setBase('again');
+		const [entry] = entriesFor(store, 'again');
+		writeFile('again/a.txt', 'a\nA\n');
+		writeFile('again/b.txt', 'b\nB\n');
+		const api = await start();
+		const first = await vscode.workspace.openTextDocument(path.join(workspace, 'again', 'a.txt'));
+		const second = await vscode.workspace.openTextDocument(path.join(workspace, 'again', 'b.txt'));
+		const edit = new vscode.WorkspaceEdit();
+		edit.insert(first.uri, new vscode.Position(1, 0), 'A\n');
+		edit.insert(second.uri, new vscode.Position(1, 0), 'B\n');
+		assert.ok(await vscode.workspace.applyEdit(edit));
+		assert.ok(api.session.files.every((file) => api.session.progress(file).done), '두 파일 모두 다 침');
+
+		await first.save();
+		await sleep(1000);
+		assert.strictEqual(api.session.isActive, true, '저장하지 않은 파일이 남으면 끝내지 않는다');
+		await second.save();
+		for (let wait = 0; wait < 50 && api.session.isActive; wait++) {
+			await sleep(100);
+		}
+
+		assert.strictEqual(api.session.isActive, false, '다 치고 모두 저장했는데 끝나지 않음');
+		assert.throws(() => git(entry, 'rev-parse', '--verify', '--quiet', 'refs/type-along/target'));
+		assert.strictEqual(git(entry, 'show', 'refs/type-along/base:a.txt'), 'a\nA\n');
+		assert.strictEqual(git(entry, 'show', 'refs/type-along/base:b.txt'), 'b\nB\n');
+
+		writeFile('again/b.txt', 'b\nB\nC\n');
+		await start();
+		assert.deepStrictEqual(listed(api), ['M b.txt']);
+		assert.strictEqual(readFile('again/b.txt'), 'b\nB\n', '다 친 상태로 되돌아간다');
+	});
+
+	test('LLM 버전으로 채우며 끝낼 때 채운 문서를 저장해도 저절로 끝내기가 겹쳐 기준점을 남기지 않는다', async () => {
+		const store = await useStorage('first');
+		writeFile('filled/a.txt', 'a\n');
+		await setBase('filled');
+		const [entry] = entriesFor(store, 'filled');
+		writeFile('filled/a.txt', 'a\nA\n');
+		await start();
+		await vscode.workspace.openTextDocument(path.join(workspace, 'filled', 'a.txt'));
+
+		await vscode.commands.executeCommand('typeAlong.end', { choice: 'fill' });
+		await sleep(1000);
+
+		assert.strictEqual(readFile('filled/a.txt'), 'a\nA\n');
+		assert.throws(() => git(entry, 'rev-parse', '--verify', '--quiet', 'refs/type-along/base'), '세션 끝내기 뒤에 기준점이 다시 생김');
+	});
+
 	test('열어 둔 폴더 밖의 폴더와 없는 폴더는 기록하지 않는다', async () => {
 		const store = await useStorage('first');
 		const outside = mkdtempSync(path.join(os.tmpdir(), 'type-along-outside-'));
