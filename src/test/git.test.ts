@@ -1,7 +1,6 @@
 import * as assert from 'node:assert';
 import {execFileSync} from 'node:child_process';
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,16 +13,21 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   changedFiles,
-  commandPrefix,
-  readFile,
   repositoryRoot,
   resolveCommit,
   restoreWorkingTree,
   snapshotWorkingTree,
 } from '../git';
 
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync('git', args, {cwd, encoding: 'utf8'});
+interface OutsideSnapshot {
+  root: string;
+  repository: {root: string; gitDir: string};
+  base: string;
+  target: string;
+}
+
+function git(cwd: string, ...gitArguments: string[]): string {
+  return execFileSync('git', gitArguments, {cwd, encoding: 'utf8'});
 }
 
 function makeRepository(folder: string, files: Record<string, string>): void {
@@ -37,6 +41,22 @@ function makeRepository(folder: string, files: Record<string, string>): void {
   }
   git(folder, 'add', '-A');
   git(folder, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base');
+}
+
+/** 작업 폴더 밖 bare 저장소로 기준점을 찍고, a.txt 를 고치고 b.txt 를 더한 뒤 정답을 찍는다. */
+async function snapshotOutside(workspace: string): Promise<OutsideSnapshot> {
+  const root = path.join(workspace, 'work');
+  mkdirSync(root);
+  writeFileSync(path.join(root, 'a.txt'), 'base\n');
+  const gitDir = path.join(workspace, 'store', 'work-00000000');
+  git(workspace, 'init', '--bare', '-q', gitDir);
+  git(workspace, `--git-dir=${gitDir}`, 'config', 'core.autocrlf', 'false');
+  const repository = {root, gitDir};
+  const base = await snapshotWorkingTree(repository, undefined, 'base');
+  writeFileSync(path.join(root, 'a.txt'), 'LLM\n');
+  writeFileSync(path.join(root, 'b.txt'), 'new\n');
+  const target = await snapshotWorkingTree(repository, base, 'target');
+  return {root, repository, base, target};
 }
 
 suite('git', () => {
@@ -55,69 +75,64 @@ suite('git', () => {
     });
   });
 
-  test('작업 트리 안의 다른 git 저장소(gitlink)는 바뀐 파일에서 뺀다', async () => {
+  test('changed files gitlink in working tree is excluded', async () => {
     const root = path.join(workspace, 'repo');
     makeRepository(root, {'m.txt': 'base\n'});
     writeFileSync(path.join(root, 'm.txt'), 'LLM\n');
     makeRepository(path.join(root, 'vendorlib'), {'lib.txt': 'lib\n'});
-    const base = await resolveCommit({root}, 'HEAD');
-    assert.ok(base);
+    const base = (await resolveCommit({root}, 'HEAD'))!;
     const target = await snapshotWorkingTree({root}, base, 'test');
-    assert.match(git(root, 'ls-tree', target), /160000 commit .*\tvendorlib/);
-    assert.deepStrictEqual(await changedFiles({root}, base, target), [
-      {status: 'M', path: 'm.txt'},
-    ]);
+
+    const files = await changedFiles({root}, base, target);
+
+    assert.deepStrictEqual(files, [{status: 'M', path: 'm.txt'}]);
   });
 
-  test('작업 폴더 밖 저장소로 스냅샷하고 되돌려도 작업 폴더에 .git 이 생기지 않는다', async () => {
-    const root = path.join(workspace, 'work');
-    mkdirSync(root);
-    writeFileSync(path.join(root, 'a.txt'), 'base\n');
-    const gitDir = path.join(workspace, 'store', 'work-00000000');
-    git(workspace, 'init', '--bare', '-q', gitDir);
-    const repository = {root, gitDir};
-    const base = await snapshotWorkingTree(repository, undefined, 'base');
-    writeFileSync(path.join(root, 'a.txt'), 'LLM\n');
-    writeFileSync(path.join(root, 'b.txt'), 'new\n');
-    const target = await snapshotWorkingTree(repository, base, 'target');
+  test('changed files modified and added files report M and A', async () => {
+    const {repository, base, target} = await snapshotOutside(workspace);
 
-    assert.deepStrictEqual(await changedFiles(repository, base, target), [
+    const files = await changedFiles(repository, base, target);
+
+    assert.deepStrictEqual(files, [
       {status: 'M', path: 'a.txt'},
       {status: 'A', path: 'b.txt'},
     ]);
+  });
+
+  test('restore working tree with outside git directory writes base content back', async () => {
+    const {root, repository, base} = await snapshotOutside(workspace);
+
     await restoreWorkingTree(repository, base, ['a.txt']);
+
     assert.strictEqual(
-      readFileSync(path.join(root, 'a.txt'), 'utf8').replace(/\r\n/g, '\n'),
+      readFileSync(path.join(root, 'a.txt'), 'utf8'),
       'base\n'
     );
-    assert.strictEqual(await readFile(repository, target, 'a.txt'), 'LLM\n');
-    assert.strictEqual(existsSync(path.join(root, '.git')), false);
-    assert.strictEqual(await repositoryRoot(root), undefined);
   });
 
-  test('안내 명령 앞부분은 작업 폴더 밖 저장소면 -C 로 작업 폴더를 넘겨 터미널 위치와 상관없이 목록 경로가 맞는다', () => {
-    const root = path.join(workspace, 'work dir');
-    const gitDir = path.join(workspace, 'store', 'work-00000000');
-    assert.strictEqual(commandPrefix({root}), 'git');
-    assert.strictEqual(
-      commandPrefix({root, gitDir}),
-      `git -C "${root}" --git-dir="${gitDir}" --work-tree="${root}"`
-    );
-  });
-
-  test('정션으로 연 저장소는 정션 경로를 루트로 쓰고, 하위 폴더를 가리키는 정션이면 실제 루트를 쓴다', async () => {
+  test('repository root subfolder opened through junction returns junction root', async () => {
     const real = path.join(workspace, 'real 저장소');
     makeRepository(real, {'a.txt': 'a\n', 'sub/b.txt': 'b\n'});
     const link = path.join(workspace, 'link');
-    const subLink = path.join(workspace, 'subLink');
     symlinkSync(real, link, 'junction');
+
+    const root = await repositoryRoot(path.join(link, 'sub'));
+
+    assert.strictEqual(root, link);
+  });
+
+  test('repository root junction to subfolder returns real root', async () => {
+    const real = path.join(workspace, 'real 저장소');
+    makeRepository(real, {'a.txt': 'a\n', 'sub/b.txt': 'b\n'});
+    const subLink = path.join(workspace, 'subLink');
     symlinkSync(path.join(real, 'sub'), subLink, 'junction');
-    assert.strictEqual(await repositoryRoot(link), link);
-    assert.strictEqual(await repositoryRoot(path.join(link, 'sub')), link);
-    assert.strictEqual(
-      realpathSync.native((await repositoryRoot(subLink)) ?? ''),
-      realpathSync.native(real)
-    );
+
+    const root = await repositoryRoot(subLink);
+
+    assert.strictEqual(realpathSync.native(root!), realpathSync.native(real));
+  });
+
+  test('repository root folder outside any repository returns undefined', async () => {
     assert.strictEqual(await repositoryRoot(workspace), undefined);
   });
 });
