@@ -12,7 +12,7 @@ export class AutoFinish implements vscode.Disposable {
   constructor(session: Session, report: (task: Promise<void>) => void) {
     this.subscriptions = [
       vscode.workspace.onDidSaveTextDocument(document => {
-        if (session.fileFor(document.uri)) {
+        if (session.findFile(document.uri)) {
           report(session.finishIfComplete());
         }
       }),
@@ -22,7 +22,7 @@ export class AutoFinish implements vscode.Disposable {
           uri =>
             uri.scheme === 'file' &&
             session.files.some(file =>
-              isWithin(session.uriFor(file).fsPath, uri.fsPath)
+              isWithin(session.buildUri(file).fsPath, uri.fsPath)
             )
         );
         if (deletedSessionFile) {

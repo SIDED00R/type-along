@@ -1,21 +1,21 @@
 import * as assert from 'node:assert';
 import {align} from '../aligner';
-import {commentRanges} from '../comments';
-import {Practice, practiceOf} from '../practice';
+import {findCommentRanges} from '../comments';
+import {judgePractice, Practice} from '../practice';
 
 function readComments(text: string, file: string): string[] {
-  return commentRanges(text, file).map(([start, end]) =>
+  return findCommentRanges(text, file).map(([start, end]) =>
     text.slice(start, end)
   );
 }
 
 function judgePython(text: string, target: string): Practice {
-  return practiceOf({
-    doc: text,
+  return judgePractice({
+    documentText: text,
     target,
-    ops: align(text, target),
-    docComments: commentRanges(text, 'a.py'),
-    targetComments: commentRanges(target, 'a.py'),
+    operations: align(text, target),
+    documentComments: findCommentRanges(text, 'a.py'),
+    targetComments: findCommentRanges(target, 'a.py'),
   });
 }
 

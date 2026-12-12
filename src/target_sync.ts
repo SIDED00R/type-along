@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import {offsetAt, positionAt, targetOffsetAt} from './aligner';
+import {findOffset, findPosition, findTargetOffset} from './aligner';
 import {Session} from './session';
-import {targetEditorFor} from './targetView';
+import {findTargetEditor} from './target_view';
 
 /**
  * 따라 치는 편집기의 커서 자리에 해당하는 정답 줄이 옆 창 LLM 버전에서도 화면의 같은 높이에 오도록 옆 창을 스크롤한다.
@@ -29,26 +29,29 @@ export class TargetSync implements vscode.Disposable {
   }
 
   private sync(editor: vscode.TextEditor): void {
-    const file = this.session.fileFor(editor.document.uri);
-    const side = file && targetEditorFor(file);
+    const file = this.session.findFile(editor.document.uri);
+    const side = file && findTargetEditor(file);
     const visible = editor.visibleRanges[0];
     const sideVisible = side?.visibleRanges[0];
     const alignment =
       side &&
-      this.session.alignmentFor(editor.document, editor.selection.active);
+      this.session.alignDocument(editor.document, editor.selection.active);
     if (!side || !visible || !sideVisible || !alignment) {
       return;
     }
     const anchor = visible.contains(editor.selection.active)
       ? editor.selection.active
       : visible.start;
-    const targetLine = positionAt(
+    const targetLine = findPosition(
       alignment.target,
-      targetOffsetAt(alignment.ops, offsetAt(alignment.doc, anchor))
+      findTargetOffset(
+        alignment.operations,
+        findOffset(alignment.documentText, anchor)
+      )
     ).line;
     const top =
       Math.max(0, targetLine - (anchor.line - visible.start.line)) +
-      revealMargin(side, sideVisible);
+      measureRevealMargin(side, sideVisible);
     side.revealRange(
       new vscode.Range(top, 0, top, 0),
       vscode.TextEditorRevealType.AtTop
@@ -61,19 +64,19 @@ export class TargetSync implements vscode.Disposable {
  * min(화면 줄 수 / 2, max(editor.cursorSurroundingLines, 끈적 스크롤이 켜져 있으면 editor.stickyScroll.maxLineCount)) 이고,
  * 화면 줄 수는 보이는 범위의 첫 줄과 끝 줄의 차이로 셈하며 소수는 올린다.
  */
-function revealMargin(
+function measureRevealMargin(
   editor: vscode.TextEditor,
   visible: vscode.Range
 ): number {
   const settings = vscode.workspace.getConfiguration('editor', editor.document);
-  const surrounding = clampedInteger(
+  const surrounding = clampInteger(
     settings.get('cursorSurroundingLines'),
     0,
     1073741824,
     0
   );
   const sticky = settings.get<boolean>('stickyScroll.enabled', true)
-    ? clampedInteger(settings.get('stickyScroll.maxLineCount'), 1, 20, 5)
+    ? clampInteger(settings.get('stickyScroll.maxLineCount'), 1, 20, 5)
     : 0;
   return Math.ceil(
     Math.min(
@@ -83,7 +86,7 @@ function revealMargin(
   );
 }
 
-function clampedInteger(
+function clampInteger(
   value: unknown,
   minimum: number,
   maximum: number,

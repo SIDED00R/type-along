@@ -39,7 +39,7 @@ export class PracticeMode {
     );
     if (
       this.state.get(RESTORE_KEY) === undefined &&
-      (await copilotSuggestionsOn()) &&
+      (await areCopilotSuggestionsOn()) &&
       generation === this.generation
     ) {
       await this.offerToDisableCopilot(generation);
@@ -100,7 +100,7 @@ export class PracticeMode {
 }
 
 /** Copilot 확장이 있고, 인라인 제안 설정이 켜져 있고, GitHub 계정이 로그인돼 있으면 true. */
-async function copilotSuggestionsOn(): Promise<boolean> {
+async function areCopilotSuggestionsOn(): Promise<boolean> {
   if (!vscode.extensions.getExtension(COPILOT_EXTENSION)) {
     return false;
   }

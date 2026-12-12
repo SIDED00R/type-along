@@ -10,7 +10,7 @@ interface Syntax {
   /** 괄호 밖에서 줄에 세 따옴표 문자열만 있으면(독스트링) 주석으로 본다. */
   docstrings?: boolean;
   /** 정규식 리터럴 안은 주석으로 보지 않는다. */
-  regexLiterals?: boolean;
+  regularExpressionLiterals?: boolean;
   /** 줄 주석 기호의 자리. spaced 는 줄 시작이거나 앞이 공백·탭·;, lineStart 는 줄의 첫 공백 아닌 글자. */
   lineCommentAt?: 'spaced' | 'lineStart';
   /** url( 부터 ) 까지는 주석으로 보지 않는다. */
@@ -22,7 +22,10 @@ const C_LIKE: Syntax = {
   block: [['/*', '*/']],
   quotes: ['"', "'", '`'],
 };
-const JS_TS: Syntax = {...C_LIKE, regexLiterals: true};
+const JAVASCRIPT_TYPESCRIPT: Syntax = {
+  ...C_LIKE,
+  regularExpressionLiterals: true,
+};
 const ESCAPED_TRIPLE: Syntax = {...C_LIKE, tripleQuotes: 'escaped'};
 const RAW_TRIPLE: Syntax = {...C_LIKE, tripleQuotes: 'raw'};
 const STYLE_SHEET: Syntax = {...C_LIKE, cssUrl: true};
@@ -50,17 +53,17 @@ const LUA: Syntax = {line: ['--'], block: [['--[[', ']]']], quotes: ['"', "'"]};
 const MARKUP: Syntax = {line: [], block: [['<!--', '-->']], quotes: []};
 const CSS: Syntax = {line: [], block: [['/*', '*/']], quotes: ['"', "'"]};
 
-const BY_EXTENSION: Record<string, Syntax> = {
+const SYNTAX_BY_EXTENSION: Record<string, Syntax> = {
   '.py': PYTHON,
   '.pyi': PYTHON,
-  '.js': JS_TS,
-  '.jsx': JS_TS,
-  '.mjs': JS_TS,
-  '.cjs': JS_TS,
-  '.ts': JS_TS,
-  '.tsx': JS_TS,
-  '.mts': JS_TS,
-  '.cts': JS_TS,
+  '.js': JAVASCRIPT_TYPESCRIPT,
+  '.jsx': JAVASCRIPT_TYPESCRIPT,
+  '.mjs': JAVASCRIPT_TYPESCRIPT,
+  '.cjs': JAVASCRIPT_TYPESCRIPT,
+  '.ts': JAVASCRIPT_TYPESCRIPT,
+  '.tsx': JAVASCRIPT_TYPESCRIPT,
+  '.mts': JAVASCRIPT_TYPESCRIPT,
+  '.cts': JAVASCRIPT_TYPESCRIPT,
   '.java': ESCAPED_TRIPLE,
   '.swift': ESCAPED_TRIPLE,
   '.dart': ESCAPED_TRIPLE,
@@ -103,13 +106,13 @@ const BY_EXTENSION: Record<string, Syntax> = {
   '.svg': MARKUP,
 };
 
-const BY_NAME: Record<string, Syntax> = {
+const SYNTAX_BY_NAME: Record<string, Syntax> = {
   dockerfile: DOCKERFILE,
   makefile: HASH,
 };
 
 /** 정규식 리터럴이 올 수 있는 자리 바로 앞의 글자. */
-const REGEX_PRECEDERS = new Set([
+const REGULAR_EXPRESSION_PRECEDERS = new Set([
   '(',
   ',',
   '=',
@@ -131,20 +134,20 @@ const REGEX_PRECEDERS = new Set([
   '~',
   '^',
 ]);
-const REGEX_KEYWORDS =
+const REGULAR_EXPRESSION_KEYWORDS =
   /(?:^|[^\w$])(?:return|typeof|case|in|of|delete|void|throw|new|yield|await)$/;
 
 /**
  * text 안 주석의 [시작, 끝) 범위들. 줄 주석은 줄바꿈 앞까지이고, 닫히지 않은 블록 주석은 주석이 아니다.
  * 문법은 파일 확장자(없으면 파일 이름)로 고르고, 모르는 파일이면 빈 배열이다.
  */
-export function commentRanges(
+export function findCommentRanges(
   text: string,
   filePath: string
 ): Array<[number, number]> {
   const syntax =
-    BY_EXTENSION[path.extname(filePath).toLowerCase()] ??
-    BY_NAME[path.basename(filePath).toLowerCase()];
+    SYNTAX_BY_EXTENSION[path.extname(filePath).toLowerCase()] ??
+    SYNTAX_BY_NAME[path.basename(filePath).toLowerCase()];
   if (!syntax) {
     return [];
   }
@@ -152,42 +155,12 @@ export function commentRanges(
   let depth = 0;
   let position = 0;
   while (position < text.length) {
-    const block = syntax.block.find(([open]) =>
-      text.startsWith(open, position)
-    );
-    if (block) {
-      const close = text.indexOf(block[1], position + block[0].length);
-      if (close === -1) {
-        position++;
-        continue;
+    const skipped = skipNonCode(text, position, syntax);
+    if (skipped) {
+      if (skipped.comment) {
+        ranges.push(skipped.comment);
       }
-      ranges.push([position, close + block[1].length]);
-      position = close + block[1].length;
-      continue;
-    }
-    if (
-      syntax.line.some(marker => text.startsWith(marker, position)) &&
-      lineCommentAllowed(text, position, syntax)
-    ) {
-      const newline = text.indexOf('\n', position);
-      const end = newline === -1 ? text.length : newline;
-      ranges.push([position, end]);
-      position = end;
-      continue;
-    }
-    if (
-      syntax.cssUrl &&
-      text.slice(position, position + 4).toLowerCase() === 'url('
-    ) {
-      position = urlEnd(text, position);
-      continue;
-    }
-    const regex =
-      syntax.regexLiterals && text[position] === '/'
-        ? regexEnd(text, position)
-        : undefined;
-    if (regex !== undefined) {
-      position = regex;
+      position = skipped.next;
       continue;
     }
     const quote = syntax.quotes.find(candidate => text[position] === candidate);
@@ -204,30 +177,86 @@ export function commentRanges(
       position++;
       continue;
     }
-    const triple =
-      syntax.tripleQuotes !== undefined &&
-      text.startsWith(quote.repeat(3), position);
-    const end = triple
-      ? tripleStringEnd(
-          text,
-          position,
-          quote,
-          syntax.tripleQuotes === 'escaped'
-        )
-      : stringEnd(text, position, quote);
-    const docstringStart =
-      triple && syntax.docstrings && depth === 0
-        ? standaloneStart(text, position, end)
-        : undefined;
-    if (docstringStart !== undefined) {
-      ranges.push([docstringStart, end]);
+    const scanned = scanString(text, position, quote, syntax, depth);
+    if (scanned.docstring) {
+      ranges.push(scanned.docstring);
     }
-    position = end;
+    position = scanned.end;
   }
   return ranges;
 }
 
-function lineCommentAllowed(
+/**
+ * position 에서 시작하는 블록 주석, 줄 주석, url(, 정규식 리터럴을 건너뛴 다음 위치와 주석 범위.
+ * 그런 것이 시작하지 않으면 undefined. 닫히지 않은 블록 주석 기호는 한 글자만 건너뛴다.
+ */
+function skipNonCode(
+  text: string,
+  position: number,
+  syntax: Syntax
+): {next: number; comment?: [number, number]} | undefined {
+  const block = syntax.block.find(([open]) => text.startsWith(open, position));
+  if (block) {
+    const close = text.indexOf(block[1], position + block[0].length);
+    if (close === -1) {
+      return {next: position + 1};
+    }
+    const end = close + block[1].length;
+    return {next: end, comment: [position, end]};
+  }
+  if (
+    syntax.line.some(marker => text.startsWith(marker, position)) &&
+    isLineCommentAllowed(text, position, syntax)
+  ) {
+    const newline = text.indexOf('\n', position);
+    const end = newline === -1 ? text.length : newline;
+    return {next: end, comment: [position, end]};
+  }
+  if (
+    syntax.cssUrl &&
+    text.slice(position, position + 4).toLowerCase() === 'url('
+  ) {
+    return {next: findUrlEnd(text, position)};
+  }
+  const regularExpressionEnd =
+    syntax.regularExpressionLiterals && text[position] === '/'
+      ? findRegularExpressionEnd(text, position)
+      : undefined;
+  return regularExpressionEnd === undefined
+    ? undefined
+    : {next: regularExpressionEnd};
+}
+
+/** position 의 quote 로 시작하는 문자열의 끝. 괄호 밖(depth 0)의 독스트링이면 그 범위도 돌려준다. */
+function scanString(
+  text: string,
+  position: number,
+  quote: string,
+  syntax: Syntax,
+  depth: number
+): {end: number; docstring?: [number, number]} {
+  const triple =
+    syntax.tripleQuotes !== undefined &&
+    text.startsWith(quote.repeat(3), position);
+  const end = triple
+    ? findTripleStringEnd(
+        text,
+        position,
+        quote,
+        syntax.tripleQuotes === 'escaped'
+      )
+    : findStringEnd(text, position, quote);
+  const docstringStart =
+    triple && syntax.docstrings && depth === 0
+      ? findStandaloneStart(text, position, end)
+      : undefined;
+  return {
+    end,
+    docstring: docstringStart === undefined ? undefined : [docstringStart, end],
+  };
+}
+
+function isLineCommentAllowed(
   text: string,
   position: number,
   syntax: Syntax
@@ -245,7 +274,7 @@ function lineCommentAllowed(
 }
 
 /** url( 다음 ) 의 바로 뒤. 같은 줄에 ) 가 없으면 줄 끝이다. */
-function urlEnd(text: string, start: number): number {
+function findUrlEnd(text: string, start: number): number {
   const newline = text.indexOf('\n', start);
   const lineEnd = newline === -1 ? text.length : newline;
   const close = text.indexOf(')', start + 4);
@@ -256,11 +285,14 @@ function urlEnd(text: string, start: number): number {
  * start 의 / 가 정규식 리터럴을 시작하면 플래그까지 포함한 끝 위치, 아니면 undefined.
  * 같은 줄에서 문자 클래스 밖의 이스케이프 안 된 / 로 끝나야 하고, 그 전에 백틱이 나오면 정규식이 아니다.
  */
-function regexEnd(text: string, start: number): number | undefined {
+function findRegularExpressionEnd(
+  text: string,
+  start: number
+): number | undefined {
   if (
     text[start + 1] === '/' ||
     text[start + 1] === '*' ||
-    !regexMayStart(text, start)
+    !canStartRegularExpression(text, start)
   ) {
     return undefined;
   }
@@ -286,7 +318,7 @@ function regexEnd(text: string, start: number): number | undefined {
   return undefined;
 }
 
-function regexMayStart(text: string, start: number): boolean {
+function canStartRegularExpression(text: string, start: number): boolean {
   let position = start - 1;
   while (position >= 0 && (text[position] === ' ' || text[position] === '\t')) {
     position--;
@@ -294,17 +326,17 @@ function regexMayStart(text: string, start: number): boolean {
   if (
     position < 0 ||
     text[position] === '\n' ||
-    REGEX_PRECEDERS.has(text[position])
+    REGULAR_EXPRESSION_PRECEDERS.has(text[position])
   ) {
     return true;
   }
-  return REGEX_KEYWORDS.test(
+  return REGULAR_EXPRESSION_KEYWORDS.test(
     text.slice(Math.max(0, position - 10), position + 1)
   );
 }
 
 /** 한 줄 문자열의 끝. 백틱 문자열만 줄을 넘는다. 닫히지 않으면 줄 끝이다. */
-function stringEnd(text: string, start: number, quote: string): number {
+function findStringEnd(text: string, start: number, quote: string): number {
   for (let position = start + 1; position < text.length; position++) {
     const character = text[position];
     if (character === '\\') {
@@ -318,7 +350,7 @@ function stringEnd(text: string, start: number, quote: string): number {
   return text.length;
 }
 
-function tripleStringEnd(
+function findTripleStringEnd(
   text: string,
   start: number,
   quote: string,
@@ -339,7 +371,7 @@ function tripleStringEnd(
  * 문자열 앞에 들여쓰기와 접두 글자(r, b, f, u)만 있고 뒤에 공백이나 # 주석만 있으면 접두 글자를 포함한 시작 위치.
  * 아니면 undefined.
  */
-function standaloneStart(
+function findStandaloneStart(
   text: string,
   start: number,
   end: number

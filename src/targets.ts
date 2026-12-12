@@ -2,7 +2,7 @@ import {normalizeLineEndings} from './aligner';
 import {ChangedFile, readFile, Repository} from './git';
 
 /** 맨 앞 UTF-8 BOM(U+FEFF)을 뗀다. VS Code 문서 텍스트에는 BOM 이 없다. */
-export function withoutByteOrderMark(text: string): string {
+export function stripByteOrderMark(text: string): string {
   return text.startsWith('﻿') ? text.slice(1) : text;
 }
 
@@ -21,12 +21,12 @@ export class Targets {
         file.status === 'D'
           ? ''
           : await readFile(repository, targetCommit, file.path);
-      texts.set(file.path, normalizeLineEndings(withoutByteOrderMark(text)));
+      texts.set(file.path, normalizeLineEndings(stripByteOrderMark(text)));
     }
     return new Targets(texts);
   }
 
-  text(file: string): string {
+  readText(file: string): string {
     return this.texts.get(file) ?? '';
   }
 }

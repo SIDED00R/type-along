@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import {positionAt} from './aligner';
-import {practiceOf} from './practice';
+import {findPosition} from './aligner';
+import {judgePractice} from './practice';
 import {Session} from './session';
 
 const RED_BACKGROUND = 'rgba(255, 72, 72, 0.35)';
@@ -13,7 +13,7 @@ interface RedRanges {
 }
 
 /**
- * practiceOf 가 정한 빨강 범위를 빨간 배경으로 칠한다. 줄바꿈까지 지울 줄이면 줄 배경을, 줄 끝 줄바꿈만 지울 거면 ↵ 표시를 쓴다.
+ * judgePractice 가 정한 빨강 범위를 빨간 배경으로 칠한다. 줄바꿈까지 지울 줄이면 줄 배경을, 줄 끝 줄바꿈만 지울 거면 ↵ 표시를 쓴다.
  * 커서 줄에서 줄 시작부터 커서까지가 공백뿐이면 그 공백 안에 다 들어가는 빨강은 자동 들여쓰기로 보고 칠하지 않는다.
  */
 export class RedDecorations implements vscode.Disposable {
@@ -54,19 +54,19 @@ export class RedDecorations implements vscode.Disposable {
   }
 
   /** 커서가 position 에 있을 때 문서의 빨강 범위. 세션 파일이 아니면 undefined. */
-  rangesFor(
+  private findRanges(
     document: vscode.TextDocument,
     position?: vscode.Position
   ): RedRanges | undefined {
-    const alignment = this.session.alignmentFor(document, position);
+    const alignment = this.session.alignDocument(document, position);
     if (!alignment) {
       return undefined;
     }
-    const deletes = practiceOf(alignment).red.filter(
+    const deletes = judgePractice(alignment).red.filter(
       ([start, end]) =>
-        !isPendingIndent(alignment.doc, start, end, alignment.cursor)
+        !isPendingIndent(alignment.documentText, start, end, alignment.cursor)
     );
-    return splitRanges(alignment.doc, deletes);
+    return splitRanges(alignment.documentText, deletes);
   }
 
   private refresh(): void {
@@ -76,7 +76,10 @@ export class RedDecorations implements vscode.Disposable {
   }
 
   private update(editor: vscode.TextEditor): void {
-    const ranges = this.rangesFor(editor.document, editor.selection.active) ?? {
+    const ranges = this.findRanges(
+      editor.document,
+      editor.selection.active
+    ) ?? {
       characters: [],
       lines: [],
       newlines: [],
@@ -88,7 +91,7 @@ export class RedDecorations implements vscode.Disposable {
 }
 
 function isPendingIndent(
-  doc: string,
+  documentText: string,
   start: number,
   end: number,
   cursor: number | undefined
@@ -96,33 +99,44 @@ function isPendingIndent(
   if (cursor === undefined || end > cursor) {
     return false;
   }
-  const lineStart = doc.lastIndexOf('\n', cursor - 1) + 1;
-  return start >= lineStart && /^[ \t]*$/.test(doc.slice(lineStart, cursor));
+  const lineStart = documentText.lastIndexOf('\n', cursor - 1) + 1;
+  return (
+    start >= lineStart && /^[ \t]*$/.test(documentText.slice(lineStart, cursor))
+  );
 }
 
-function splitRanges(doc: string, deletes: Array<[number, number]>): RedRanges {
+function splitRanges(
+  documentText: string,
+  deletes: Array<[number, number]>
+): RedRanges {
   const result: RedRanges = {characters: [], lines: [], newlines: []};
-  const at = (offset: number) => {
-    const position = positionAt(doc, offset);
-    return new vscode.Position(position.line, position.character);
+  const buildRange = (startOffset: number, endOffset: number) => {
+    const startPosition = findPosition(documentText, startOffset);
+    const endPosition = findPosition(documentText, endOffset);
+    return new vscode.Range(
+      startPosition.line,
+      startPosition.character,
+      endPosition.line,
+      endPosition.character
+    );
   };
   for (const [start, end] of deletes) {
     let cursor = start;
     while (cursor < end) {
-      const newline = doc.indexOf('\n', cursor);
-      const lineStop = newline === -1 ? doc.length : newline + 1;
+      const newline = documentText.indexOf('\n', cursor);
+      const lineStop = newline === -1 ? documentText.length : newline + 1;
       const segmentEnd = Math.min(lineStop, end);
-      const startsLine = cursor === 0 || doc[cursor - 1] === '\n';
+      const startsLine = cursor === 0 || documentText[cursor - 1] === '\n';
       const includesNewline = newline !== -1 && segmentEnd === newline + 1;
       if (startsLine && includesNewline) {
-        result.lines.push(new vscode.Range(at(cursor), at(cursor)));
+        result.lines.push(buildRange(cursor, cursor));
       } else {
         const textEnd = includesNewline ? newline : segmentEnd;
         if (textEnd > cursor) {
-          result.characters.push(new vscode.Range(at(cursor), at(textEnd)));
+          result.characters.push(buildRange(cursor, textEnd));
         }
         if (includesNewline) {
-          result.newlines.push(new vscode.Range(at(newline), at(newline)));
+          result.newlines.push(buildRange(newline, newline));
         }
       }
       cursor = segmentEnd;

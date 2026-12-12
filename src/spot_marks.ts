@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import {REMAINING_RULER} from './markColors';
-import {practiceOf} from './practice';
+import {REMAINING_RULER} from './mark_colors';
+import {judgePractice} from './practice';
 import {Session} from './session';
-import {linesOf} from './untypedLines';
+import {findCoveredLines} from './untyped_lines';
 
 /** 따라 치는 편집기에서 칠 곳이 남은 줄의 여백에 막대를, 오른쪽 스크롤바에 눈금을 그린다. */
 export class SpotMarks implements vscode.Disposable {
@@ -34,17 +34,20 @@ export class SpotMarks implements vscode.Disposable {
   }
 
   /** 커서가 position 에 있을 때 칠 곳이 남은 줄 번호. 세션 파일이 아니면 undefined. */
-  linesFor(
+  private findLines(
     document: vscode.TextDocument,
     position?: vscode.Position
   ): number[] | undefined {
-    const alignment = this.session.alignmentFor(document, position);
+    const alignment = this.session.alignDocument(document, position);
     if (!alignment) {
       return undefined;
     }
-    return linesOf(
-      alignment.doc,
-      practiceOf(alignment).spots.map((spot): [number, number] => [spot, spot])
+    return findCoveredLines(
+      alignment.documentText,
+      judgePractice(alignment).spots.map((spot): [number, number] => [
+        spot,
+        spot,
+      ])
     );
   }
 
@@ -55,7 +58,8 @@ export class SpotMarks implements vscode.Disposable {
   }
 
   private update(editor: vscode.TextEditor): void {
-    const lines = this.linesFor(editor.document, editor.selection.active) ?? [];
+    const lines =
+      this.findLines(editor.document, editor.selection.active) ?? [];
     editor.setDecorations(
       this.markType,
       lines.map(line => new vscode.Range(line, 0, line, 0))

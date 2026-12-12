@@ -47,7 +47,7 @@ export class ChangedFilesView
   }
 
   getTreeItem(file: ChangedFile): vscode.TreeItem {
-    const progress = this.session.progress(file);
+    const progress = this.session.measureProgress(file);
     const folder = path.posix.dirname(file.path);
     let state: string;
     if (progress.done) {

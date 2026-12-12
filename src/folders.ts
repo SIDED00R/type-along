@@ -14,7 +14,7 @@ export function isWithin(child: string, parent: string): boolean {
 }
 
 /** 정션과 심볼릭 링크를 푼 실제 경로. 없는 경로면 undefined. */
-export function realPath(folder: string): string | undefined {
+export function resolveRealPath(folder: string): string | undefined {
   try {
     return realpathSync.native(folder);
   } catch {
@@ -27,8 +27,8 @@ export function isSameFolder(left: string, right: string): boolean {
   if (path.relative(left, right) === '') {
     return true;
   }
-  const realLeft = realPath(left);
-  const realRight = realPath(right);
+  const realLeft = resolveRealPath(left);
+  const realRight = resolveRealPath(right);
   return (
     realLeft !== undefined &&
     realRight !== undefined &&
@@ -38,15 +38,15 @@ export function isSameFolder(left: string, right: string): boolean {
 
 /** 홈 폴더이거나 홈 폴더를 품은 폴더, 또는 드라이브 맨 위 폴더인지. 적힌 경로와 실제 경로를 모두 본다. */
 export function isTooBroad(folder: string, home = os.homedir()): boolean {
-  const homes = withRealPath(home);
-  return withRealPath(folder).some(
+  const homes = listResolvedPaths(home);
+  return listResolvedPaths(folder).some(
     candidate =>
       homes.some(homePath => isWithin(homePath, candidate)) ||
       path.parse(candidate).root === candidate
   );
 }
 
-function withRealPath(folder: string): string[] {
-  const real = realPath(folder);
+function listResolvedPaths(folder: string): string[] {
+  const real = resolveRealPath(folder);
   return real ? [path.resolve(folder), real] : [path.resolve(folder)];
 }

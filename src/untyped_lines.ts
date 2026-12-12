@@ -1,4 +1,4 @@
-import {Op, OptionalEdit} from './aligner';
+import {Operation, OptionalEdit} from './aligner';
 
 type Range = [number, number];
 
@@ -7,28 +7,31 @@ type Range = [number, number];
  * 줄을 통째로 지우는 delete 는 넣지 않는다.
  * optional 이 참인 조각은 빼고, 붙어 있는 delete 와 insert 는 둘 다 참일 때만 뺀다.
  */
-export function untypedRanges(
-  doc: string,
-  ops: Op[],
+export function findUntypedRanges(
+  documentText: string,
+  operations: Operation[],
   optional?: OptionalEdit
 ): Range[] {
   const result: Range[] = [];
   let targetOffset = 0;
-  for (let index = 0; index < ops.length; index++) {
-    const op = ops[index];
-    if (op.kind === 'equal') {
-      targetOffset += op.end - op.start;
-    } else if (op.kind === 'delete') {
-      const next = ops[index + 1];
+  for (let index = 0; index < operations.length; index++) {
+    const operation = operations[index];
+    if (operation.kind === 'equal') {
+      targetOffset += operation.end - operation.start;
+    } else if (operation.kind === 'delete') {
+      const next = operations[index + 1];
       const paired =
-        next?.kind === 'insert' && next.at === op.end ? next : undefined;
+        next?.kind === 'insert' && next.at === operation.end ? next : undefined;
       const skipped =
         optional !== undefined &&
-        optional(op, targetOffset) &&
+        optional(operation, targetOffset) &&
         (!paired || optional(paired, targetOffset));
       if (!skipped && paired) {
         result.push([targetOffset, targetOffset + paired.text.length]);
-      } else if (!skipped && !deletesWholeLines(doc, op.start, op.end)) {
+      } else if (
+        !skipped &&
+        !deletesWholeLines(documentText, operation.start, operation.end)
+      ) {
         result.push([targetOffset, targetOffset]);
       }
       if (paired) {
@@ -36,10 +39,10 @@ export function untypedRanges(
         index++;
       }
     } else {
-      if (!optional?.(op, targetOffset)) {
-        result.push([targetOffset, targetOffset + op.text.length]);
+      if (!optional?.(operation, targetOffset)) {
+        result.push([targetOffset, targetOffset + operation.text.length]);
       }
-      targetOffset += op.text.length;
+      targetOffset += operation.text.length;
     }
   }
   return result;
@@ -50,7 +53,7 @@ export function untypedRanges(
  * 길이 0 범위는 그 자리의 줄이다. 두 글자 이상이고 줄 가운데의 줄바꿈으로 시작하는 범위는 그 줄을 세지 않고,
  * 줄 시작의 빈 줄로 시작하는 범위는 그 빈 줄도 센다.
  */
-export function linesOf(text: string, ranges: Range[]): number[] {
+export function findCoveredLines(text: string, ranges: Range[]): number[] {
   const lineStarts = [0];
   for (
     let newline = text.indexOf('\n');
@@ -66,20 +69,27 @@ export function linesOf(text: string, ranges: Range[]): number[] {
       end - start > 1 && text[start] === '\n' && endsEarlierLine
         ? start + 1
         : start;
-    const lastLine = lineOf(lineStarts, Math.max(first, end - 1));
-    for (let line = lineOf(lineStarts, first); line <= lastLine; line++) {
+    const lastLine = findLine(lineStarts, Math.max(first, end - 1));
+    for (let line = findLine(lineStarts, first); line <= lastLine; line++) {
       lines.add(line);
     }
   }
   return [...lines].sort((left, right) => left - right);
 }
 
-function deletesWholeLines(doc: string, start: number, end: number): boolean {
-  return (start === 0 || doc[start - 1] === '\n') && doc[end - 1] === '\n';
+function deletesWholeLines(
+  documentText: string,
+  start: number,
+  end: number
+): boolean {
+  return (
+    (start === 0 || documentText[start - 1] === '\n') &&
+    documentText[end - 1] === '\n'
+  );
 }
 
 /** offset 이 든 줄. lineStarts 는 각 줄의 시작 위치다. */
-function lineOf(lineStarts: number[], offset: number): number {
+function findLine(lineStarts: number[], offset: number): number {
   let low = 0;
   let high = lineStarts.length - 1;
   while (low < high) {

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import {ghostAt} from './aligner';
+import {findGhost} from './aligner';
 import {Session} from './session';
 
 /**
@@ -39,14 +39,19 @@ export class NewlineHint implements vscode.Disposable {
 
   private update(editor: vscode.TextEditor): void {
     const position = editor.selection.active;
-    const alignment = this.session.alignmentFor(editor.document, position);
+    const alignment = this.session.alignDocument(editor.document, position);
     const extraLines = vscode.workspace
       .getConfiguration('typeAlong')
       .get<number>('ghostLines', 5);
     const ghost =
       alignment?.cursor === undefined
         ? undefined
-        : ghostAt(alignment.doc, alignment.ops, alignment.cursor, extraLines);
+        : findGhost(
+            alignment.documentText,
+            alignment.operations,
+            alignment.cursor,
+            extraLines
+          );
     const onlyNewlines = ghost !== undefined && /^\n+$/.test(ghost.text);
     editor.setDecorations(
       this.hintType,

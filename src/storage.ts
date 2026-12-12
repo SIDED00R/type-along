@@ -2,11 +2,11 @@ import {createHash} from 'node:crypto';
 import {existsSync, promises as fs} from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import {isSameFolder, isTooBroad, isWithin, realPath} from './folders';
+import {isSameFolder, isTooBroad, isWithin, resolveRealPath} from './folders';
 import * as git from './git';
 
-const SECTION = 'typeAlong';
-const SETTING = 'storageFolder';
+const CONFIGURATION_SECTION = 'typeAlong';
+const STORAGE_FOLDER_SETTING = 'storageFolder';
 /** 숨은 저장소 설정에 작업 폴더 경로를 적는 키. */
 const WORK_TREE_KEY = 'typealong.worktree';
 /** 숨은 저장소가 기본으로 빼는 폴더. */
@@ -14,48 +14,61 @@ const DEFAULT_EXCLUDES = ['node_modules/', '.venv/', 'venv/', '__pycache__/'];
 /** 숨은 저장소 폴더 이름은 `작업 폴더 이름-경로 해시 8자리` 다. */
 const ENTRY_NAME = /-[0-9a-f]{8}$/;
 
-interface Entry {
-  gitDir: string;
+export interface StoredRepository {
+  gitDirectory: string;
   root: string;
 }
 
 /** 설정된 저장 폴더. 비어 있거나 절대 경로가 아니면 undefined. */
-export function storageFolder(): string | undefined {
+export function readStorageFolder(): string | undefined {
   const value = vscode.workspace
-    .getConfiguration(SECTION)
-    .get<string>(SETTING, '')
+    .getConfiguration(CONFIGURATION_SECTION)
+    .get<string>(STORAGE_FOLDER_SETTING, '')
     .trim();
   return value && path.isAbsolute(value) ? path.resolve(value) : undefined;
 }
 
 export async function saveStorageFolder(folder: string): Promise<void> {
   await vscode.workspace
-    .getConfiguration(SECTION)
-    .update(SETTING, folder, vscode.ConfigurationTarget.Global);
+    .getConfiguration(CONFIGURATION_SECTION)
+    .update(STORAGE_FOLDER_SETTING, folder, vscode.ConfigurationTarget.Global);
 }
 
 /** 저장 폴더의 숨은 저장소 중 작업 폴더가 folder 안에 있고 디스크에 남아 있는 것. 작업 폴더 경로 순이다. */
-export async function repositoriesWithin(
+export async function findRepositoriesWithin(
   folder: string
 ): Promise<git.Repository[]> {
-  const store = storageFolder();
+  const store = readStorageFolder();
   if (!store) {
     return [];
   }
-  return (await storedRepositories(store))
+  return (await listStoredRepositories(store))
     .filter(entry => isWithin(entry.root, folder) && existsSync(entry.root))
     .sort((left, right) => left.root.localeCompare(right.root))
-    .map(entry => ({root: entry.root, gitDir: entry.gitDir}));
+    .map(entry => ({root: entry.root, gitDirectory: entry.gitDirectory}));
 }
 
-/**
- * 기준점을 잡을 폴더의 숨은 저장소. chosen 이 없으면 폴더를 고르게 하고,
- * 저장 폴더가 설정돼 있지 않으면 저장 폴더도 고르게 해서 검사를 통과한 뒤 설정에 저장한다. 저장소가 없으면 만든다.
- */
+/** 기준점을 잡을 폴더의 숨은 저장소. 폴더나 저장 폴더를 고르지 않았거나 쓸 수 없으면 undefined 다. */
 export async function prepareRepository(
   workspaceFolder: string,
   chosen?: string
 ): Promise<git.Repository | undefined> {
+  const folder = await chooseRecordFolder(workspaceFolder, chosen);
+  if (!folder) {
+    return undefined;
+  }
+  const store = await chooseStore(folder);
+  if (!store) {
+    return undefined;
+  }
+  return initializeRepository(folder, store);
+}
+
+/** 기록할 폴더. chosen 이 없으면 고르게 하고, 기록할 수 없는 폴더면 알리고 undefined 를 돌려준다. */
+async function chooseRecordFolder(
+  workspaceFolder: string,
+  chosen?: string
+): Promise<string | undefined> {
   const folder =
     chosen ??
     (await pickFolder(
@@ -82,14 +95,19 @@ export async function prepareRepository(
     );
     return undefined;
   }
-  const saved = storageFolder();
+  return folder;
+}
+
+/** 저장 폴더. 설정돼 있지 않으면 고르게 해서 검사를 통과한 뒤 설정에 저장한다. 쓸 수 없으면 알리고 undefined 를 돌려준다. */
+async function chooseStore(folder: string): Promise<string | undefined> {
+  const saved = readStorageFolder();
   const store =
     saved ??
     (await pickFolder('따라치기 기록을 보관할 폴더 고르기', '여기에 보관'));
   if (!store) {
     return undefined;
   }
-  const problem = await storageProblem(store, [folder]);
+  const problem = await findStorageProblem(store, [folder]);
   if (problem) {
     vscode.window.showWarningMessage(
       saved
@@ -101,16 +119,24 @@ export async function prepareRepository(
   if (!saved) {
     await saveStorageFolder(store);
   }
+  return store;
+}
+
+/** store 안에 folder 의 숨은 저장소를 쓸 수 있게 한다. 저장소가 없으면 만든다. */
+async function initializeRepository(
+  folder: string,
+  store: string
+): Promise<git.Repository> {
   const repository = {
     root: folder,
-    gitDir: path.join(store, entryName(folder)),
+    gitDirectory: path.join(store, buildEntryName(folder)),
   };
-  if (!existsSync(path.join(repository.gitDir, 'HEAD'))) {
+  if (!existsSync(path.join(repository.gitDirectory, 'HEAD'))) {
     await git.runText({root: store}, [
       'init',
       '--bare',
       '-q',
-      repository.gitDir,
+      repository.gitDirectory,
     ]);
   }
   await git.runText(repository, ['config', 'core.autocrlf', 'false']);
@@ -123,7 +149,7 @@ export async function prepareRepository(
  * store 를 저장 폴더로 쓸 수 없는 이유. 쓸 수 있으면 undefined.
  * roots 중 하나와 같은 폴더이거나 git 저장소 안이면 쓸 수 없다. 검사하려고 store 를 만들고, 쓸 수 없으면 새로 만든 store 를 지운다.
  */
-export async function storageProblem(
+export async function findStorageProblem(
   store: string,
   roots: string[]
 ): Promise<string | undefined> {
@@ -133,14 +159,14 @@ export async function storageProblem(
   }
   const created = !existsSync(store);
   await fs.mkdir(store, {recursive: true});
-  const repositoryRoot = await git.repositoryRoot(store);
-  if (!repositoryRoot) {
+  const enclosingRoot = await git.findRepositoryRoot(store);
+  if (!enclosingRoot) {
     return undefined;
   }
   if (created) {
     await fs.rm(store, {recursive: true, force: true});
   }
-  return `저장 폴더(${store})가 git 저장소(${repositoryRoot}) 안에 있어요.`;
+  return `저장 폴더(${store})가 git 저장소(${enclosingRoot}) 안에 있어요.`;
 }
 
 /**
@@ -150,16 +176,16 @@ export async function storageProblem(
 export async function refreshExcludes(
   repository: git.Repository
 ): Promise<void> {
-  if (!repository.gitDir) {
+  if (!repository.gitDirectory) {
     return;
   }
-  const store = path.dirname(repository.gitDir);
+  const store = path.dirname(repository.gitDirectory);
   const relatives = new Set<string>();
   if (isWithin(store, repository.root)) {
     relatives.add(path.relative(repository.root, store));
   }
-  const realStore = realPath(store);
-  const realRoot = realPath(repository.root);
+  const realStore = resolveRealPath(store);
+  const realRoot = resolveRealPath(repository.root);
   if (realStore && realRoot && isWithin(realStore, realRoot)) {
     relatives.add(path.relative(realRoot, realStore));
   }
@@ -173,15 +199,17 @@ export async function refreshExcludes(
         .replace(/[\\*?[]/g, '\\$&')}/`
     );
   }
-  await fs.mkdir(path.join(repository.gitDir, 'info'), {recursive: true});
+  await fs.mkdir(path.join(repository.gitDirectory, 'info'), {recursive: true});
   await fs.writeFile(
-    path.join(repository.gitDir, 'info', 'exclude'),
+    path.join(repository.gitDirectory, 'info', 'exclude'),
     `${lines.join('\n')}\n`
   );
 }
 
 /** 저장 폴더 안에서 이 확장이 만든 숨은 저장소. */
-export async function storedRepositories(store: string): Promise<Entry[]> {
+export async function listStoredRepositories(
+  store: string
+): Promise<StoredRepository[]> {
   let children: string[];
   try {
     children = (await fs.readdir(store, {withFileTypes: true}))
@@ -190,18 +218,18 @@ export async function storedRepositories(store: string): Promise<Entry[]> {
   } catch {
     return [];
   }
-  const found: Entry[] = [];
-  for (const gitDir of children) {
+  const found: StoredRepository[] = [];
+  for (const gitDirectory of children) {
     try {
       const root = (
-        await git.runText({root: store, gitDir}, [
+        await git.runText({root: store, gitDirectory}, [
           'config',
           '--get',
           WORK_TREE_KEY,
         ])
       ).trim();
       if (root) {
-        found.push({gitDir, root});
+        found.push({gitDirectory, root});
       }
     } catch {
       // 작업 폴더 설정을 읽지 못한 폴더는 건너뛴다.
@@ -226,7 +254,7 @@ export async function pickFolder(
   return picked?.[0]?.fsPath;
 }
 
-function entryName(folder: string): string {
+function buildEntryName(folder: string): string {
   const key =
     process.platform === 'win32'
       ? path.resolve(folder).toLowerCase()

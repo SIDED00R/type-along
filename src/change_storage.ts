@@ -3,11 +3,12 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import * as git from './git';
 import {
+  findStorageProblem,
+  listStoredRepositories,
   pickFolder,
+  readStorageFolder,
   saveStorageFolder,
-  storageFolder,
-  storageProblem,
-  storedRepositories,
+  StoredRepository,
 } from './storage';
 
 interface Move {
@@ -31,7 +32,7 @@ export async function changeStorageFolder(
     );
     return;
   }
-  const current = storageFolder();
+  const current = readStorageFolder();
   const next =
     chosen ??
     (await pickFolder('새 저장 폴더 고르기', '여기로 옮기기', current));
@@ -42,26 +43,45 @@ export async function changeStorageFolder(
     vscode.window.showInformationMessage('지금 쓰고 있는 저장 폴더예요.');
     return;
   }
-  const repositories = current ? await storedRepositories(current) : [];
+  const repositories = current ? await listStoredRepositories(current) : [];
+  const moves = await planMoves(repositories, current, next);
+  if (!moves) {
+    return;
+  }
+  const leftovers = await relocate(moves, current ?? next, () =>
+    saveStorageFolder(next)
+  );
+  reportMoved(next, moves.length, leftovers);
+}
+
+/**
+ * repositories 를 next 로 옮길 목록. 끝내지 않은 세션이 남았거나, next 에 같은 이름의 폴더가 있거나,
+ * next 를 저장 폴더로 쓸 수 없으면 알리고 undefined 를 돌려준다.
+ */
+async function planMoves(
+  repositories: StoredRepository[],
+  current: string | undefined,
+  next: string
+): Promise<Move[] | undefined> {
   const unfinished = current
-    ? await withSession(
-        repositories.map(repository => repository.gitDir),
+    ? await findUnfinishedSessions(
+        repositories.map(repository => repository.gitDirectory),
         current
       )
     : [];
   if (unfinished.length > 0) {
     const roots = repositories
-      .filter(repository => unfinished.includes(repository.gitDir))
+      .filter(repository => unfinished.includes(repository.gitDirectory))
       .map(repository => repository.root);
     vscode.window.showWarningMessage(
       `끝내지 않은 따라치기 세션이 있어서 옮길 수 없어요: ${roots.join(', ')}. ` +
         '그 폴더를 열어 세션을 끝낸 뒤 바꾸세요.'
     );
-    return;
+    return undefined;
   }
   const moves = repositories.map(repository => ({
-    from: repository.gitDir,
-    to: path.join(next, path.basename(repository.gitDir)),
+    from: repository.gitDirectory,
+    to: path.join(next, path.basename(repository.gitDirectory)),
   }));
   const taken = moves
     .filter(move => existsSync(move.to))
@@ -70,22 +90,27 @@ export async function changeStorageFolder(
     vscode.window.showWarningMessage(
       `새 저장 폴더에 같은 이름의 폴더가 있어요: ${taken.join(', ')}. 다른 폴더를 고르세요.`
     );
-    return;
+    return undefined;
   }
-  const problem = await storageProblem(
+  const problem = await findStorageProblem(
     next,
     repositories.map(repository => repository.root)
   );
   if (problem) {
     vscode.window.showWarningMessage(`${problem} 다른 폴더를 고르세요.`);
-    return;
+    return undefined;
   }
-  const leftovers = await relocate(moves, current ?? next, () =>
-    saveStorageFolder(next)
-  );
+  return moves;
+}
+
+function reportMoved(
+  next: string,
+  moveCount: number,
+  leftovers: string[]
+): void {
   const moved =
-    moves.length > 0
-      ? `저장 폴더를 ${next} 로 바꾸고 기록 ${moves.length}개를 옮겼어요.`
+    moveCount > 0
+      ? `저장 폴더를 ${next} 로 바꾸고 기록 ${moveCount}개를 옮겼어요.`
       : `저장 폴더를 ${next} 로 바꿨어요.`;
   if (leftovers.length > 0) {
     vscode.window.showWarningMessage(
@@ -96,15 +121,17 @@ export async function changeStorageFolder(
   }
 }
 
-/** gitDirs 중 끝내지 않은 세션의 target ref 가 있는 것. */
-async function withSession(
-  gitDirs: string[],
+/** gitDirectories 중 끝내지 않은 세션의 target ref 가 있는 것. */
+async function findUnfinishedSessions(
+  gitDirectories: string[],
   store: string
 ): Promise<string[]> {
   const found: string[] = [];
-  for (const gitDir of gitDirs) {
-    if (await git.resolveCommit({root: store, gitDir}, git.TARGET_REF)) {
-      found.push(gitDir);
+  for (const gitDirectory of gitDirectories) {
+    if (
+      await git.resolveCommit({root: store, gitDirectory}, git.TARGET_REFERENCE)
+    ) {
+      found.push(gitDirectory);
     }
   }
   return found;
@@ -132,7 +159,7 @@ async function relocate(
     ) {
       return copyAll(moves, store, commit);
     }
-    throw failure(
+    throw buildFailure(
       error,
       '옛 폴더로 되돌리지 못한 기록',
       await renameBack(renamed)
@@ -141,7 +168,7 @@ async function relocate(
   try {
     await commit();
   } catch (error) {
-    throw failure(
+    throw buildFailure(
       error,
       '옛 폴더로 되돌리지 못한 기록',
       await renameBack(renamed)
@@ -184,7 +211,7 @@ async function copyAll(
     }
     if (
       (
-        await withSession(
+        await findUnfinishedSessions(
           moves.map(move => move.from),
           store
         )
@@ -194,7 +221,7 @@ async function copyAll(
     }
     await commit();
   } catch (error) {
-    throw failure(
+    throw buildFailure(
       error,
       '지우지 못한 사본',
       await removeAll(moves.slice(0, started).map(move => move.to))
@@ -221,7 +248,11 @@ async function removeAll(folders: string[]): Promise<string[]> {
   return failed;
 }
 
-function failure(error: unknown, label: string, leftovers: string[]): Error {
+function buildFailure(
+  error: unknown,
+  label: string,
+  leftovers: string[]
+): Error {
   const reason = error instanceof Error ? error.message : String(error);
   const rest = leftovers.length > 0 ? ` ${label}: ${leftovers.join(', ')}` : '';
   return new Error(

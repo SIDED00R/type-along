@@ -7,10 +7,10 @@ const SCHEME = 'type-along-target';
 const LABEL_SUFFIX = ' (LLM 버전)';
 
 /** file 의 LLM 버전을 띄운 보이는 편집기. */
-export function targetEditorFor(
+export function findTargetEditor(
   file: ChangedFile
 ): vscode.TextEditor | undefined {
-  const targetPath = targetPathFor(file);
+  const targetPath = buildTargetPath(file);
   return vscode.window.visibleTextEditors.find(
     editor =>
       editor.document.uri.scheme === SCHEME &&
@@ -19,14 +19,14 @@ export function targetEditorFor(
 }
 
 /** uri 가 LLM 버전 문서면 그 따라칠 파일의 경로, 아니면 undefined. */
-export function practicePathOf(uri: vscode.Uri): string | undefined {
+export function readPracticePath(uri: vscode.Uri): string | undefined {
   return uri.scheme === SCHEME
     ? uri.path.slice(1, -LABEL_SUFFIX.length)
     : undefined;
 }
 
 /** LLM 버전 문서 URI 의 path. */
-function targetPathFor(file: ChangedFile): string {
+function buildTargetPath(file: ChangedFile): string {
   return `/${file.path}${LABEL_SUFFIX}`;
 }
 
@@ -54,14 +54,14 @@ export class TargetView
 
   /** URI 의 path 는 `/파일 경로 (LLM 버전)`, query 는 그 세션의 target 커밋이다. */
   provideTextDocumentContent(uri: vscode.Uri): string {
-    const filePath = practicePathOf(uri);
+    const filePath = readPracticePath(uri);
     const file = this.session.files.find(
       candidate => candidate.path === filePath
     );
     if (!file || uri.query !== this.session.targetCommit) {
       return '따라치기 세션이 끝나서 LLM 버전을 보여 줄 수 없어요.';
     }
-    return this.session.targetText(file);
+    return this.session.readTargetText(file);
   }
 
   /**
@@ -69,8 +69,8 @@ export class TargetView
    * 제목 줄 버튼은 그 편집기의 URI 를 넘기고, 명령 팔레트에서 부르면 인자가 없어 활성 편집기를 쓴다.
    */
   async show(resource?: unknown): Promise<void> {
-    const editor = editorFor(resource);
-    const file = editor && this.session.fileFor(editor.document.uri);
+    const editor = findEditor(resource);
+    const file = editor && this.session.findFile(editor.document.uri);
     if (!editor || !file || file.status === 'D') {
       vscode.window.showInformationMessage(
         '따라치기 목록에서 추가되거나 수정된 파일을 연 뒤 실행하세요.'
@@ -79,7 +79,7 @@ export class TargetView
     }
     const uri = vscode.Uri.from({
       scheme: SCHEME,
-      path: targetPathFor(file),
+      path: buildTargetPath(file),
       query: this.session.targetCommit,
     });
     let document = await vscode.workspace.openTextDocument(uri);
@@ -106,7 +106,7 @@ export class TargetView
   private updateButton(): void {
     const paths = this.session.files
       .filter(file => file.status !== 'D')
-      .map(file => this.session.uriFor(file).fsPath);
+      .map(file => this.session.buildUri(file).fsPath);
     vscode.commands.executeCommand(
       'setContext',
       'typeAlong.targetPaths',
@@ -137,7 +137,7 @@ export class TargetView
 }
 
 /** resource 가 URI 면 그 문서를 띄운 편집기, 아니면 활성 편집기. 같은 문서가 활성 편집기에 있으면 그것을 고른다. */
-function editorFor(resource: unknown): vscode.TextEditor | undefined {
+function findEditor(resource: unknown): vscode.TextEditor | undefined {
   const active = vscode.window.activeTextEditor;
   if (
     !(resource instanceof vscode.Uri) ||

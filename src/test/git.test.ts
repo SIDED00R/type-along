@@ -12,8 +12,8 @@ import {
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  changedFiles,
-  repositoryRoot,
+  findRepositoryRoot,
+  listChangedFiles,
   resolveCommit,
   restoreWorkingTree,
   snapshotWorkingTree,
@@ -21,7 +21,7 @@ import {
 
 interface OutsideSnapshot {
   root: string;
-  repository: {root: string; gitDir: string};
+  repository: {root: string; gitDirectory: string};
   base: string;
   target: string;
 }
@@ -48,10 +48,16 @@ async function snapshotOutside(workspace: string): Promise<OutsideSnapshot> {
   const root = path.join(workspace, 'work');
   mkdirSync(root);
   writeFileSync(path.join(root, 'a.txt'), 'base\n');
-  const gitDir = path.join(workspace, 'store', 'work-00000000');
-  git(workspace, 'init', '--bare', '-q', gitDir);
-  git(workspace, `--git-dir=${gitDir}`, 'config', 'core.autocrlf', 'false');
-  const repository = {root, gitDir};
+  const gitDirectory = path.join(workspace, 'store', 'work-00000000');
+  git(workspace, 'init', '--bare', '-q', gitDirectory);
+  git(
+    workspace,
+    `--git-dir=${gitDirectory}`,
+    'config',
+    'core.autocrlf',
+    'false'
+  );
+  const repository = {root, gitDirectory};
   const base = await snapshotWorkingTree(repository, undefined, 'base');
   writeFileSync(path.join(root, 'a.txt'), 'LLM\n');
   writeFileSync(path.join(root, 'b.txt'), 'new\n');
@@ -83,7 +89,7 @@ suite('git', () => {
     const base = (await resolveCommit({root}, 'HEAD'))!;
     const target = await snapshotWorkingTree({root}, base, 'test');
 
-    const files = await changedFiles({root}, base, target);
+    const files = await listChangedFiles({root}, base, target);
 
     assert.deepStrictEqual(files, [{status: 'M', path: 'm.txt'}]);
   });
@@ -91,7 +97,7 @@ suite('git', () => {
   test('changed files modified and added files report M and A', async () => {
     const {repository, base, target} = await snapshotOutside(workspace);
 
-    const files = await changedFiles(repository, base, target);
+    const files = await listChangedFiles(repository, base, target);
 
     assert.deepStrictEqual(files, [
       {status: 'M', path: 'a.txt'},
@@ -116,7 +122,7 @@ suite('git', () => {
     const link = path.join(workspace, 'link');
     symlinkSync(real, link, 'junction');
 
-    const root = await repositoryRoot(path.join(link, 'sub'));
+    const root = await findRepositoryRoot(path.join(link, 'sub'));
 
     assert.strictEqual(root, link);
   });
@@ -127,12 +133,12 @@ suite('git', () => {
     const subLink = path.join(workspace, 'subLink');
     symlinkSync(path.join(real, 'sub'), subLink, 'junction');
 
-    const root = await repositoryRoot(subLink);
+    const root = await findRepositoryRoot(subLink);
 
     assert.strictEqual(realpathSync.native(root!), realpathSync.native(real));
   });
 
   test('repository root folder outside any repository returns undefined', async () => {
-    assert.strictEqual(await repositoryRoot(workspace), undefined);
+    assert.strictEqual(await findRepositoryRoot(workspace), undefined);
   });
 });

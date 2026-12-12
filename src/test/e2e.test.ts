@@ -289,7 +289,7 @@ suite('Type Along', () => {
       await reloaded.start(root, false);
 
       assert.deepStrictEqual(
-        [...reloaded.changedLines(reloaded.files[0])],
+        [...reloaded.findChangedLines(reloaded.files[0])],
         [1]
       );
     } finally {

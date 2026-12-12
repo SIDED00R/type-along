@@ -1,35 +1,29 @@
 import * as vscode from 'vscode';
-import {AutoFinish} from './autoFinish';
-import {ChangedFilesView} from './changedFilesView';
+import {AutoFinish} from './auto_finish';
+import {ChangedFilesView} from './changed_files_view';
 import {RedDecorations} from './decorations';
-import {GhostProvider} from './ghostProvider';
+import {GhostProvider} from './ghost_provider';
 import {goToNextSpot, openFile} from './navigation';
-import {NewlineHint} from './newlineHint';
-import {NextWordCompletion} from './nextWordCompletion';
-import {PracticeMode} from './practiceMode';
-import {RemainingStatus} from './remainingStatus';
+import {NewlineHint} from './newline_hint';
+import {NextWordCompletion} from './next_word_completion';
+import {PracticeMode} from './practice_mode';
+import {RemainingStatus} from './remaining_status';
 import {EndChoice, Session} from './session';
-import {changeStorageFolder} from './changeStorage';
-import {SpotMarks} from './spotMarks';
-import {TargetMarks} from './targetMarks';
-import {TargetSync} from './targetSync';
-import {TargetView} from './targetView';
+import {changeStorageFolder} from './change_storage';
+import {SpotMarks} from './spot_marks';
+import {TargetMarks} from './target_marks';
+import {TargetSync} from './target_sync';
+import {TargetView} from './target_view';
 
 /** 통합 테스트가 확장 내부 상태를 읽는 통로. */
 export interface TypeAlongApi {
   session: Session;
-  ghost: GhostProvider;
-  decorations: RedDecorations;
-  spotMarks: SpotMarks;
-  targetMarks: TargetMarks;
-  status: RemainingStatus;
 }
 
 export function activate(context: vscode.ExtensionContext): TypeAlongApi {
   const session = new Session();
   const view = new ChangedFilesView(session);
   const decorations = new RedDecorations(session);
-  const ghost = new GhostProvider(session);
   const practice = new PracticeMode(context.workspaceState);
   const targetView = new TargetView(session);
   const spotMarks = new SpotMarks(session, context.extensionUri);
@@ -49,7 +43,7 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
     vscode.window.createTreeView('typeAlong.files', {treeDataProvider: view}),
     vscode.languages.registerInlineCompletionItemProvider(
       {scheme: 'file'},
-      ghost
+      new GhostProvider(session)
     ),
     vscode.languages.registerCompletionItemProvider(
       {scheme: 'file'},
@@ -59,8 +53,24 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
     session.onDidChangeActive(active =>
       report(active ? practice.enter() : practice.leave())
     ),
+    ...registerCommands(session, targetView)
+  );
+  const folder = findWorkspaceFolder();
+  if (folder) {
+    report(session.resume(folder));
+  }
+  return {session};
+}
+
+export function deactivate() {}
+
+function registerCommands(
+  session: Session,
+  targetView: TargetView
+): vscode.Disposable[] {
+  return [
     register('typeAlong.setBase', (options?: {folder?: string}) =>
-      withFolder(folder => session.setBase(folder, options?.folder))
+      runWithFolder(folder => session.setBase(folder, options?.folder))
     ),
     register('typeAlong.changeStorage', (options?: {folder?: string}) =>
       changeStorageFolder(
@@ -69,7 +79,7 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
       )
     ),
     register('typeAlong.start', (options?: {confirm?: boolean}) =>
-      withFolder(async folder => {
+      runWithFolder(async folder => {
         await session.start(folder, options?.confirm ?? true);
         if (session.isActive) {
           await vscode.commands.executeCommand('typeAlong.files.focus');
@@ -83,23 +93,18 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
     register('typeAlong.openFile', (file: string) => openFile(session, file)),
     register('typeAlong.showTarget', (resource?: unknown) =>
       targetView.show(resource)
-    )
-  );
-  const folder = workspaceFolder();
-  if (folder) {
-    report(session.resume(folder));
-  }
-  return {session, ghost, decorations, spotMarks, targetMarks, status};
+    ),
+  ];
 }
 
-export function deactivate() {}
-
-function register<Args extends unknown[]>(
+function register<HandlerArguments extends unknown[]>(
   command: string,
-  handler: (...args: Args) => Promise<void>
+  handler: (...handlerArguments: HandlerArguments) => Promise<void>
 ): vscode.Disposable {
-  return vscode.commands.registerCommand(command, (...args: Args) =>
-    report(handler(...args))
+  return vscode.commands.registerCommand(
+    command,
+    (...handlerArguments: HandlerArguments) =>
+      report(handler(...handlerArguments))
   );
 }
 
@@ -113,10 +118,10 @@ async function report(task: Promise<void>): Promise<void> {
   }
 }
 
-async function withFolder(
+async function runWithFolder(
   action: (folder: string) => Promise<void>
 ): Promise<void> {
-  const folder = workspaceFolder();
+  const folder = findWorkspaceFolder();
   if (!folder) {
     vscode.window.showWarningMessage('폴더를 먼저 여세요.');
     return;
@@ -124,6 +129,6 @@ async function withFolder(
   await action(folder);
 }
 
-function workspaceFolder(): string | undefined {
+function findWorkspaceFolder(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }

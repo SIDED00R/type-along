@@ -3,8 +3,8 @@ import {promises as fs, realpathSync} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-export const BASE_REF = 'refs/type-along/base';
-export const TARGET_REF = 'refs/type-along/target';
+export const BASE_REFERENCE = 'refs/type-along/base';
+export const TARGET_REFERENCE = 'refs/type-along/target';
 
 export type ChangeStatus = 'A' | 'M' | 'D';
 
@@ -21,28 +21,28 @@ const SNAPSHOT_IDENTITY = {
 };
 
 /**
- * git 명령을 보낼 저장소. gitDir 이 없으면 root 에서 git 이 찾은 저장소를 쓰고,
- * 있으면 gitDir 의 저장소를 쓰며 root 를 작업 트리로 삼는다.
+ * git 명령을 보낼 저장소. gitDirectory 가 없으면 root 에서 git 이 찾은 저장소를 쓰고,
+ * 있으면 gitDirectory 의 저장소를 쓰며 root 를 작업 트리로 삼는다.
  */
 export interface Repository {
   root: string;
-  gitDir?: string;
+  gitDirectory?: string;
 }
 
 export class GitError extends Error {}
 
 function run(
   repository: Repository,
-  args: string[],
-  options: {input?: string; env?: NodeJS.ProcessEnv} = {}
+  gitArguments: string[],
+  options: {input?: string; environment?: NodeJS.ProcessEnv} = {}
 ): Promise<Buffer> {
-  const location = repository.gitDir
-    ? [`--git-dir=${repository.gitDir}`, `--work-tree=${repository.root}`]
+  const location = repository.gitDirectory
+    ? [`--git-dir=${repository.gitDirectory}`, `--work-tree=${repository.root}`]
     : [];
   return new Promise((resolve, reject) => {
-    const child = spawn('git', [...location, ...args], {
+    const child = spawn('git', [...location, ...gitArguments], {
       cwd: repository.root,
-      env: {...process.env, ...options.env},
+      env: {...process.env, ...options.environment},
       windowsHide: true,
     });
     const output: Buffer[] = [];
@@ -55,7 +55,7 @@ function run(
         resolve(Buffer.concat(output));
       } else {
         const message = Buffer.concat(errorOutput).toString('utf8').trim();
-        reject(new GitError(`git ${args[0]} 실패: ${message}`));
+        reject(new GitError(`git ${gitArguments[0]} 실패: ${message}`));
       }
     });
     child.stdin.end(options.input ?? '');
@@ -64,16 +64,16 @@ function run(
 
 export async function runText(
   repository: Repository,
-  args: string[],
-  options: {input?: string; env?: NodeJS.ProcessEnv} = {}
+  gitArguments: string[],
+  options: {input?: string; environment?: NodeJS.ProcessEnv} = {}
 ): Promise<string> {
-  return (await run(repository, args, options)).toString('utf8');
+  return (await run(repository, gitArguments, options)).toString('utf8');
 }
 
 /** 안내 문구에 넣을 git 명령 앞부분. */
-export function commandPrefix(repository: Repository): string {
-  return repository.gitDir
-    ? `git -C "${repository.root}" --git-dir="${repository.gitDir}" --work-tree="${repository.root}"`
+export function formatCommandPrefix(repository: Repository): string {
+  return repository.gitDirectory
+    ? `git -C "${repository.root}" --git-dir="${repository.gitDirectory}" --work-tree="${repository.root}"`
     : 'git';
 }
 
@@ -81,7 +81,7 @@ export function commandPrefix(repository: Repository): string {
  * 폴더가 든 git 저장소의 루트. 정션이나 심볼릭 링크로 연 경로를 유지한다.
  * 그 경로가 git 이 준 실제 루트와 같은 곳을 가리킬 때만 쓰고, 아니면 실제 루트를 쓴다.
  */
-export async function repositoryRoot(
+export async function findRepositoryRoot(
   folder: string
 ): Promise<string | undefined> {
   let topLevel: string;
@@ -98,7 +98,7 @@ export async function repositoryRoot(
     return undefined;
   }
   try {
-    return samePath(
+    return isSamePath(
       realpathSync.native(candidate),
       realpathSync.native(topLevel)
     )
@@ -109,7 +109,7 @@ export async function repositoryRoot(
   }
 }
 
-function samePath(left: string, right: string): boolean {
+function isSamePath(left: string, right: string): boolean {
   return process.platform === 'win32'
     ? left.toLowerCase() === right.toLowerCase()
     : left === right;
@@ -117,7 +117,7 @@ function samePath(left: string, right: string): boolean {
 
 export async function resolveCommit(
   repository: Repository,
-  ref: string
+  reference: string
 ): Promise<string | undefined> {
   try {
     return (
@@ -126,7 +126,7 @@ export async function resolveCommit(
           'rev-parse',
           '--verify',
           '--quiet',
-          `${ref}^{commit}`,
+          `${reference}^{commit}`,
         ])
       ).trim() || undefined
     );
@@ -163,24 +163,24 @@ export async function snapshotPaths(
   const temporaryFolder = await fs.mkdtemp(
     path.join(os.tmpdir(), 'type-along-')
   );
-  const env = {
+  const environment = {
     GIT_INDEX_FILE: path.join(temporaryFolder, 'index'),
     GIT_LITERAL_PATHSPECS: '1',
   };
   try {
-    await run(repository, ['read-tree', source], {env});
+    await run(repository, ['read-tree', source], {environment});
     // 빈 pathspec 으로 add -A 를 부르면 작업 트리 전체가 들어간다.
     if (files.length > 0) {
       const input = files.join('\0');
       await run(
         repository,
         ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'],
-        {input, env}
+        {input, environment}
       );
     }
     return commitTree(
       repository,
-      (await runText(repository, ['write-tree'], {env})).trim(),
+      (await runText(repository, ['write-tree'], {environment})).trim(),
       parent,
       message
     );
@@ -195,11 +195,13 @@ async function commitTree(
   parent: string | undefined,
   message: string
 ): Promise<string> {
-  const args = ['commit-tree', tree, '-m', message];
+  const gitArguments = ['commit-tree', tree, '-m', message];
   if (parent) {
-    args.push('-p', parent);
+    gitArguments.push('-p', parent);
   }
-  return (await runText(repository, args, {env: SNAPSHOT_IDENTITY})).trim();
+  return (
+    await runText(repository, gitArguments, {environment: SNAPSHOT_IDENTITY})
+  ).trim();
 }
 
 /** 작업 트리 전체(무시 파일 제외)를 tree 객체로 만든다. 실제 인덱스는 건드리지 않는다. */
@@ -223,28 +225,28 @@ export async function writeWorkingTree(
         throw error;
       }
     }
-    const env = {GIT_INDEX_FILE: temporaryIndex};
-    await run(repository, ['add', '-A'], {env});
-    return (await runText(repository, ['write-tree'], {env})).trim();
+    const environment = {GIT_INDEX_FILE: temporaryIndex};
+    await run(repository, ['add', '-A'], {environment});
+    return (await runText(repository, ['write-tree'], {environment})).trim();
   } finally {
     await fs.rm(temporaryFolder, {recursive: true, force: true});
   }
 }
 
-export async function updateRef(
+export async function updateReference(
   repository: Repository,
-  ref: string,
+  reference: string,
   commit: string
 ): Promise<void> {
-  await run(repository, ['update-ref', ref, commit]);
+  await run(repository, ['update-ref', reference, commit]);
 }
 
-export async function deleteRef(
+export async function deleteReference(
   repository: Repository,
-  ref: string
+  reference: string
 ): Promise<void> {
-  if (await resolveCommit(repository, ref)) {
-    await run(repository, ['update-ref', '-d', ref]);
+  if (await resolveCommit(repository, reference)) {
+    await run(repository, ['update-ref', '-d', reference]);
   }
 }
 
@@ -254,7 +256,7 @@ const REGULAR_FILE_MODES = new Set(['100644', '100755']);
  * 두 커밋(tree 도 된다) 사이에 추가, 수정, 삭제된 일반 텍스트 파일.
  * 바이너리, 하위 저장소(gitlink), 심볼릭 링크는 뺀다. 수정은 전후 모두 일반 파일일 때만 넣는다.
  */
-export async function changedFiles(
+export async function listChangedFiles(
   repository: Repository,
   base: string,
   target: string
@@ -266,21 +268,23 @@ export async function changedFiles(
     '--no-renames',
     '-z',
   ];
-  const raw = (
+  const rawEntries = (
     await runText(repository, [...common, '--raw', base, target])
   ).split('\0');
-  const numstat = (
+  const lineCountEntries = (
     await runText(repository, [...common, '--numstat', base, target])
   ).split('\0');
   const binary = new Set(
-    numstat
+    lineCountEntries
       .filter(entry => entry.startsWith('-\t-\t'))
       .map(entry => entry.slice(4))
   );
   const files: ChangedFile[] = [];
-  for (let index = 0; index + 1 < raw.length; index += 2) {
-    const [oldMode, newMode, , , status] = raw[index].slice(1).split(' ');
-    const file = raw[index + 1];
+  for (let index = 0; index + 1 < rawEntries.length; index += 2) {
+    const [oldMode, newMode, , , status] = rawEntries[index]
+      .slice(1)
+      .split(' ');
+    const file = rawEntries[index + 1];
     const regular =
       status === 'A'
         ? REGULAR_FILE_MODES.has(newMode)
@@ -326,7 +330,7 @@ export async function restoreWorkingTree(
     ],
     {
       input: files.join('\0'),
-      env: {GIT_LITERAL_PATHSPECS: '1'},
+      environment: {GIT_LITERAL_PATHSPECS: '1'},
     }
   );
 }
