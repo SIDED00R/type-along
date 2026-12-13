@@ -3,6 +3,7 @@
 src/**
 out/test/**
 .gitignore
+.prettierignore
 .yarnrc
 vsc-extension-quickstart.md
 **/tsconfig.json
