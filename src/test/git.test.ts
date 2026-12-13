@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+
 import {
   findRepositoryRoot,
   listChangedFiles,
@@ -26,21 +27,21 @@ interface OutsideSnapshot {
   target: string;
 }
 
-function git(cwd: string, ...gitArguments: string[]): string {
+function runGit(cwd: string, ...gitArguments: string[]): string {
   return execFileSync('git', gitArguments, {cwd, encoding: 'utf8'});
 }
 
 function makeRepository(folder: string, files: Record<string, string>): void {
   mkdirSync(folder, {recursive: true});
-  git(folder, 'init', '-q');
-  git(folder, 'config', 'user.name', 'test');
-  git(folder, 'config', 'user.email', 'test@example.com');
+  runGit(folder, 'init', '-q');
+  runGit(folder, 'config', 'user.name', 'test');
+  runGit(folder, 'config', 'user.email', 'test@example.com');
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(folder, file)), {recursive: true});
     writeFileSync(path.join(folder, file), text);
   }
-  git(folder, 'add', '-A');
-  git(folder, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base');
+  runGit(folder, 'add', '-A');
+  runGit(folder, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base');
 }
 
 /** 작업 폴더 밖 bare 저장소로 기준점을 찍고, a.txt 를 고치고 b.txt 를 더한 뒤 정답을 찍는다. */
@@ -49,8 +50,8 @@ async function snapshotOutside(workspace: string): Promise<OutsideSnapshot> {
   mkdirSync(root);
   writeFileSync(path.join(root, 'a.txt'), 'base\n');
   const gitDirectory = path.join(workspace, 'store', 'work-00000000');
-  git(workspace, 'init', '--bare', '-q', gitDirectory);
-  git(
+  runGit(workspace, 'init', '--bare', '-q', gitDirectory);
+  runGit(
     workspace,
     `--git-dir=${gitDirectory}`,
     'config',
@@ -86,6 +87,19 @@ suite('git', () => {
     makeRepository(root, {'m.txt': 'base\n'});
     writeFileSync(path.join(root, 'm.txt'), 'LLM\n');
     makeRepository(path.join(root, 'vendorlib'), {'lib.txt': 'lib\n'});
+    const base = (await resolveCommit({root}, 'HEAD'))!;
+    const target = await snapshotWorkingTree({root}, base, 'test');
+
+    const files = await listChangedFiles({root}, base, target);
+
+    assert.deepStrictEqual(files, [{status: 'M', path: 'm.txt'}]);
+  });
+
+  test('changed files binary file added in working tree is excluded', async () => {
+    const root = path.join(workspace, 'repo');
+    makeRepository(root, {'m.txt': 'base\n'});
+    writeFileSync(path.join(root, 'm.txt'), 'LLM\n');
+    writeFileSync(path.join(root, 'out.bin'), 'x\0y');
     const base = (await resolveCommit({root}, 'HEAD'))!;
     const target = await snapshotWorkingTree({root}, base, 'test');
 

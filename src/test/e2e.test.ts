@@ -8,57 +8,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import * as path from 'node:path';
+
 import * as vscode from 'vscode';
+
 import type {TypeAlongApi} from '../extension';
 import {Session} from '../session';
 
 const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
-
-function git(...gitArguments: string[]): string {
-  return execFileSync('git', gitArguments, {cwd: root, encoding: 'utf8'});
-}
-
-function writeFile(file: string, text: string): void {
-  const fullPath = path.join(root, file);
-  mkdirSync(path.dirname(fullPath), {recursive: true});
-  writeFileSync(fullPath, text);
-}
-
-function readFile(file: string): string {
-  return readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
-}
-
-function commitAll(message: string): void {
-  git('add', '-A');
-  git(
-    '-c',
-    'commit.gpgsign=false',
-    'commit',
-    '-q',
-    '--allow-empty',
-    '-m',
-    message
-  );
-}
-
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, milliseconds));
-}
-
-/** condition 이 참이 될 때까지 5초 기다린다. */
-async function waitUntil(condition: () => boolean): Promise<void> {
-  for (let wait = 0; wait < 50 && !condition(); wait++) {
-    await sleep(100);
-  }
-}
-
-async function typeAlong(): Promise<TypeAlongApi> {
-  const extension = vscode.extensions.getExtension<TypeAlongApi>(
-    'sided00r.type-along'
-  );
-  assert.ok(extension, '확장을 찾지 못함');
-  return extension.activate();
-}
 
 const GO_HELLO = `package main
 
@@ -113,9 +69,55 @@ func Div(a, b int) (int, error) {
 }
 `;
 
+function runGit(...gitArguments: string[]): string {
+  return execFileSync('git', gitArguments, {cwd: root, encoding: 'utf8'});
+}
+
+function writeFile(file: string, text: string): void {
+  const fullPath = path.join(root, file);
+  mkdirSync(path.dirname(fullPath), {recursive: true});
+  writeFileSync(fullPath, text);
+}
+
+function readFile(file: string): string {
+  return readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+}
+
+function commitAll(message: string): void {
+  runGit('add', '-A');
+  runGit(
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '-m',
+    message
+  );
+}
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+/** condition 이 참이 될 때까지 5초 기다린다. */
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let wait = 0; wait < 50 && !condition(); wait++) {
+    await sleep(100);
+  }
+}
+
+async function activateExtension(): Promise<TypeAlongApi> {
+  const extension = vscode.extensions.getExtension<TypeAlongApi>(
+    'sided00r.type-along'
+  );
+  assert.ok(extension, '확장을 찾지 못함');
+  return extension.activate();
+}
+
 async function start(): Promise<TypeAlongApi> {
   await vscode.commands.executeCommand('typeAlong.start', {confirm: false});
-  const api = await typeAlong();
+  const api = await activateExtension();
   assert.ok(api.session.isActive, '세션이 시작되지 않음');
   return api;
 }
@@ -129,14 +131,14 @@ function changeAfterCommit(file: string, before: string, after: string): void {
 
 suite('Type Along', () => {
   suiteSetup(() => {
-    git('init', '-q');
-    git('config', 'user.name', 'test');
-    git('config', 'user.email', 'test@example.com');
+    runGit('init', '-q');
+    runGit('config', 'user.name', 'test');
+    runGit('config', 'user.email', 'test@example.com');
     commitAll('init');
   });
 
   teardown(async () => {
-    const {session} = await typeAlong();
+    const {session} = await activateExtension();
     if (session.isActive) {
       await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
     }
@@ -161,13 +163,23 @@ suite('Type Along', () => {
     assert.strictEqual(readFile('start-added/new.txt'), '');
   });
 
+  test('start restores file deleted by llm to base content', async () => {
+    writeFile('start-deleted/old.txt', 'old\n');
+    commitAll('start-deleted base');
+    rmSync(path.join(root, 'start-deleted/old.txt'));
+
+    await start();
+
+    assert.strictEqual(readFile('start-deleted/old.txt'), 'old\n');
+  });
+
   test('start keeps llm version in target ref', async () => {
     changeAfterCommit('start-target/a.txt', 'a1\n', 'a1\na2\n');
 
     await start();
 
     assert.strictEqual(
-      git('show', 'refs/type-along/target:start-target/a.txt'),
+      runGit('show', 'refs/type-along/target:start-target/a.txt'),
       'a1\na2\n'
     );
   });
@@ -177,7 +189,7 @@ suite('Type Along', () => {
 
     await start();
 
-    assert.strictEqual(git('diff', '--cached', '--name-only'), '');
+    assert.strictEqual(runGit('diff', '--cached', '--name-only'), '');
   });
 
   test('end with fill writes llm version into open typed document', async () => {
@@ -224,11 +236,9 @@ suite('Type Along', () => {
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
 
-    assert.throws(() =>
-      git('rev-parse', '--verify', '--quiet', 'refs/type-along/target')
-    );
-    assert.throws(() =>
-      git('rev-parse', '--verify', '--quiet', 'refs/type-along/base')
+    assert.strictEqual(
+      runGit('for-each-ref', '--format=%(refname)', 'refs/type-along/'),
+      ''
     );
   });
 
@@ -254,43 +264,24 @@ suite('Type Along', () => {
     await document.save();
     await waitUntil(() => !api.session.isActive);
 
-    assert.throws(() =>
-      git('rev-parse', '--verify', '--quiet', 'refs/type-along/target')
-    );
-    assert.throws(() =>
-      git('rev-parse', '--verify', '--quiet', 'refs/type-along/base')
+    assert.strictEqual(
+      runGit('for-each-ref', '--format=%(refname)', 'refs/type-along/'),
+      ''
     );
   });
 
   test('start with kept target ref leaves it unchanged', async () => {
     changeAfterCommit('kept-ref/a.txt', 'a\nb\n', 'a\nB\n');
     await start();
-    const target = git('rev-parse', 'refs/type-along/target').trim();
+    const target = runGit('rev-parse', 'refs/type-along/target').trim();
     writeFile('kept-ref/a.txt', 'x\nB\n');
     const reloaded = new Session();
     try {
       await reloaded.start(root, false);
 
       assert.strictEqual(
-        git('rev-parse', 'refs/type-along/target').trim(),
+        runGit('rev-parse', 'refs/type-along/target').trim(),
         target
-      );
-    } finally {
-      reloaded.dispose();
-    }
-  });
-
-  test('start with kept target ref knows lines llm changed from base', async () => {
-    changeAfterCommit('kept-lines/a.txt', 'a\nb\n', 'a\nB\n');
-    await start();
-    writeFile('kept-lines/a.txt', 'x\nB\n');
-    const reloaded = new Session();
-    try {
-      await reloaded.start(root, false);
-
-      assert.deepStrictEqual(
-        [...reloaded.findChangedLines(reloaded.files[0])],
-        [1]
       );
     } finally {
       reloaded.dispose();

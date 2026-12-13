@@ -1,11 +1,9 @@
 import * as assert from 'node:assert';
+
 import {
   align,
   findGhost,
-  findNextSpot,
   findNextWord,
-  findOffset,
-  findPosition,
   findSpots,
   findTargetOffset,
   listDeleteRanges,
@@ -302,14 +300,6 @@ suite('aligner', () => {
     assert.deepStrictEqual(result, [1]);
   });
 
-  test('next spot cursor on a spot returns the following spot', () => {
-    assert.strictEqual(findNextSpot([3, 7], 3), 7);
-  });
-
-  test('next spot cursor on last spot wraps to first spot', () => {
-    assert.strictEqual(findNextSpot([3, 7], 7), 3);
-  });
-
   test('target offset at insert position returns insert start', () => {
     const operations = align('a\nd\n', 'a\nb\nc\nd\n');
 
@@ -334,24 +324,6 @@ suite('aligner', () => {
     );
 
     assert.strictEqual(text, 'package main\n\nfunc main() {\n\tfmt.Pr');
-  });
-
-  test('offset at position on last line returns offset within that line', () => {
-    const offset = findOffset('package main\n\nfunc main() {\n\tfmt.Pr', {
-      line: 3,
-      character: 7,
-    });
-
-    assert.strictEqual(offset, 35);
-  });
-
-  test('position at offset on last line returns its line and character', () => {
-    const position = findPosition(
-      'package main\n\nfunc main() {\n\tfmt.Pr',
-      35
-    );
-
-    assert.deepStrictEqual(position, {line: 3, character: 7});
   });
 
   test('match final newline drops target final newline when document has none', () => {

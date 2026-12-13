@@ -1,4 +1,5 @@
 import * as assert from 'node:assert';
+
 import {align} from '../aligner';
 import {findCommentRanges} from '../comments';
 import {judgePractice, Practice} from '../practice';

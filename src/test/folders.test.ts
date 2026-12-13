@@ -2,6 +2,7 @@ import * as assert from 'node:assert';
 import {mkdirSync, mkdtempSync, rmSync, symlinkSync} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+
 import {isSameFolder, isTooBroad, isWithin} from '../folders';
 
 suite('folders', () => {

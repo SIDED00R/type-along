@@ -10,7 +10,9 @@ import {
 } from 'node:fs';
 import {rm} from 'node:fs/promises';
 import * as path from 'node:path';
+
 import * as vscode from 'vscode';
+
 import type {TypeAlongApi} from '../extension';
 
 const workspace = vscode.workspace.workspaceFolders![0].uri.fsPath;
@@ -29,7 +31,7 @@ function readFile(file: string): string {
   );
 }
 
-function git(gitDirectory: string, ...gitArguments: string[]): string {
+function runGit(gitDirectory: string, ...gitArguments: string[]): string {
   return execFileSync('git', [`--git-dir=${gitDirectory}`, ...gitArguments], {
     encoding: 'utf8',
   });
@@ -47,8 +49,14 @@ async function useStorageFolder(folder: string): Promise<void> {
     .update('storageFolder', folder, vscode.ConfigurationTarget.Global);
 }
 
+function readStorageSetting(): string | undefined {
+  return vscode.workspace
+    .getConfiguration('typeAlong')
+    .get<string>('storageFolder');
+}
+
 /** 저장 폴더 안의 숨은 저장소 폴더 중 이름이 `project-` 로 시작하는 것. */
-function entriesFor(store: string, project: string): string[] {
+function listEntries(store: string, project: string): string[] {
   if (!existsSync(store)) {
     return [];
   }
@@ -68,7 +76,7 @@ async function waitUntil(condition: () => boolean): Promise<void> {
   }
 }
 
-async function typeAlong(): Promise<TypeAlongApi> {
+async function activateExtension(): Promise<TypeAlongApi> {
   const extension = vscode.extensions.getExtension<TypeAlongApi>(
     'sided00r.type-along'
   );
@@ -77,7 +85,7 @@ async function typeAlong(): Promise<TypeAlongApi> {
 }
 
 async function endSessionIfActive(): Promise<void> {
-  const {session} = await typeAlong();
+  const {session} = await activateExtension();
   if (session.isActive) {
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
   }
@@ -97,7 +105,7 @@ async function recordProject(project: string): Promise<void> {
 
 async function start(): Promise<TypeAlongApi> {
   await vscode.commands.executeCommand('typeAlong.start', {confirm: false});
-  const api = await typeAlong();
+  const api = await activateExtension();
   assert.ok(api.session.isActive, '세션이 시작되지 않음');
   return api;
 }
@@ -116,7 +124,7 @@ async function typeIntoSecondLine(
   return document;
 }
 
-function listed(api: TypeAlongApi): string[] {
+function describeFiles(api: TypeAlongApi): string[] {
   return api.session.files.map(file => `${file.status} ${file.path}`).sort();
 }
 
@@ -133,10 +141,11 @@ suite('Type Along storage folder', () => {
   });
 
   teardown(async () => {
+    await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
     await endSessionIfActive();
     await vscode.commands.executeCommand('workbench.action.files.saveAll');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    // git 객체 파일은 읽기 전용이라 확장 호스트 Node 의 rmSync 로는 지우지 못한다.
+    // 실측: git 객체 파일은 읽기 전용이라 확장 호스트 Node 의 rmSync 로는 지우지 못한다.
     await rm(stores, {recursive: true, force: true});
   });
 
@@ -190,8 +199,8 @@ suite('Type Along storage folder', () => {
       folder: second,
     });
 
-    assert.strictEqual(entriesFor(first, 'moving').length, 0);
-    assert.strictEqual(entriesFor(second, 'moving').length, 1);
+    assert.strictEqual(listEntries(first, 'moving').length, 0);
+    assert.strictEqual(listEntries(second, 'moving').length, 1);
   });
 
   test('start after change storage restores from moved base', async () => {
@@ -216,7 +225,7 @@ suite('Type Along storage folder', () => {
 
       const api = await start();
 
-      assert.deepStrictEqual(listed(api), ['M a.txt']);
+      assert.deepStrictEqual(describeFiles(api), ['M a.txt']);
     } finally {
       await endSessionIfActive();
       await rm(inner, {recursive: true, force: true});
@@ -244,7 +253,7 @@ suite('Type Along storage folder', () => {
     const store = await useStorage('first');
     writeFile('next-base/a.txt', 'a\n');
     await setBase('next-base');
-    const [entry] = entriesFor(store, 'next-base');
+    const [entry] = listEntries(store, 'next-base');
     writeFile('next-base/a.txt', 'a\nA\n');
     const api = await start();
     const document = await typeIntoSecondLine('next-base/a.txt', 'A\n');
@@ -253,7 +262,7 @@ suite('Type Along storage folder', () => {
     await waitUntil(() => !api.session.isActive);
 
     assert.strictEqual(
-      git(entry, 'show', 'refs/type-along/base:a.txt'),
+      runGit(entry, 'show', 'refs/type-along/base:a.txt'),
       'a\nA\n'
     );
   });
@@ -264,7 +273,7 @@ suite('Type Along storage folder', () => {
     writeFile('outside/x[1].txt', 'a\n');
     writeFile('outside/x1.txt', 'b\n');
     await setBase('outside');
-    const [entry] = entriesFor(store, 'outside');
+    const [entry] = listEntries(store, 'outside');
     writeFile('outside/x[1].txt', 'a\nA\n');
     const api = await start();
     writeFile('outside/x1.txt', 'b\nB\n');
@@ -274,7 +283,7 @@ suite('Type Along storage folder', () => {
     await waitUntil(() => !api.session.isActive);
 
     assert.strictEqual(
-      git(entry, 'show', 'refs/type-along/base:x1.txt'),
+      runGit(entry, 'show', 'refs/type-along/base:x1.txt'),
       'b\n'
     );
   });
@@ -284,7 +293,7 @@ suite('Type Along storage folder', () => {
     writeFile('removed/a.txt', 'a\n');
     writeFile('removed/d.txt', 'd\n');
     await setBase('removed');
-    const [entry] = entriesFor(store, 'removed');
+    const [entry] = listEntries(store, 'removed');
     writeFile('removed/a.txt', 'a\nA\n');
     await rm(path.join(workspace, 'removed', 'd.txt'));
     const api = await start();
@@ -297,7 +306,7 @@ suite('Type Along storage folder', () => {
     await waitUntil(() => !api.session.isActive);
 
     assert.strictEqual(
-      git(entry, 'ls-tree', '--name-only', 'refs/type-along/base'),
+      runGit(entry, 'ls-tree', '--name-only', 'refs/type-along/base'),
       'a.txt\n'
     );
   });
@@ -307,7 +316,7 @@ suite('Type Along storage folder', () => {
     writeFile('only-removed/b.txt', 'b\n');
     writeFile('only-removed/d.txt', 'd\n');
     await setBase('only-removed');
-    const [entry] = entriesFor(store, 'only-removed');
+    const [entry] = listEntries(store, 'only-removed');
     await rm(path.join(workspace, 'only-removed', 'd.txt'));
     const api = await start();
     writeFile('only-removed/b.txt', 'b\nB\n');
@@ -319,14 +328,21 @@ suite('Type Along storage folder', () => {
     await vscode.workspace.applyEdit(edit);
     await waitUntil(() => !api.session.isActive);
 
-    assert.strictEqual(git(entry, 'show', 'refs/type-along/base:b.txt'), 'b\n');
+    assert.strictEqual(
+      runGit(entry, 'ls-tree', '--name-only', 'refs/type-along/base'),
+      'b.txt\n'
+    );
+    assert.strictEqual(
+      runGit(entry, 'show', 'refs/type-along/base:b.txt'),
+      'b\n'
+    );
   });
 
   test('end with all files typed but unsaved records saved content as next base', async () => {
     const store = await useStorage('first');
     writeFile('stopped/a.txt', 'a\n');
     await setBase('stopped');
-    const [entry] = entriesFor(store, 'stopped');
+    const [entry] = listEntries(store, 'stopped');
     writeFile('stopped/a.txt', 'a\nA\n');
     await start();
     await typeIntoSecondLine('stopped/a.txt', 'A\n');
@@ -334,7 +350,7 @@ suite('Type Along storage folder', () => {
     await vscode.commands.executeCommand('typeAlong.end');
 
     assert.strictEqual(
-      git(entry, 'show', 'refs/type-along/base:a.txt'),
+      runGit(entry, 'show', 'refs/type-along/base:a.txt'),
       'a\nA\n'
     );
   });
@@ -343,7 +359,7 @@ suite('Type Along storage folder', () => {
     const store = await useStorage('first');
     writeFile('filled/a.txt', 'a\n');
     await setBase('filled');
-    const [entry] = entriesFor(store, 'filled');
+    const [entry] = listEntries(store, 'filled');
     writeFile('filled/a.txt', 'a\nA\n');
     await start();
     await vscode.workspace.openTextDocument(
@@ -353,8 +369,9 @@ suite('Type Along storage folder', () => {
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'fill'});
     await sleep(1000);
 
-    assert.throws(() =>
-      git(entry, 'rev-parse', '--verify', '--quiet', 'refs/type-along/base')
+    assert.strictEqual(
+      runGit(entry, 'for-each-ref', '--format=%(refname)', 'refs/type-along/'),
+      ''
     );
   });
 
@@ -366,9 +383,9 @@ suite('Type Along storage folder', () => {
       folder: path.join(workspace, 'self'),
     });
 
-    assert.strictEqual(entriesFor(first, 'self').length, 1);
+    assert.strictEqual(listEntries(first, 'self').length, 1);
     assert.strictEqual(
-      entriesFor(path.join(workspace, 'self'), 'self').length,
+      listEntries(path.join(workspace, 'self'), 'self').length,
       0
     );
   });
@@ -376,23 +393,23 @@ suite('Type Along storage folder', () => {
   test('change storage with unfinished session in another window leaves records in place', async () => {
     const first = await useStorage('first');
     await recordProject('other-window');
-    const [entry] = entriesFor(first, 'other-window');
-    const base = git(entry, 'rev-parse', 'refs/type-along/base').trim();
-    git(entry, 'update-ref', 'refs/type-along/target', base);
+    const [entry] = listEntries(first, 'other-window');
+    const base = runGit(entry, 'rev-parse', 'refs/type-along/base').trim();
+    runGit(entry, 'update-ref', 'refs/type-along/target', base);
 
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
       folder: path.join(stores, 'second'),
     });
 
-    assert.strictEqual(entriesFor(first, 'other-window').length, 1);
+    assert.strictEqual(listEntries(first, 'other-window').length, 1);
     assert.strictEqual(existsSync(path.join(stores, 'second')), false);
   });
 
-  test('change storage failing midway moves earlier records back', async () => {
+  test('change storage failing midway moves earlier records back and keeps setting', async () => {
     const first = await useStorage('first');
     await recordProject('roll-a');
     await recordProject('roll-b');
-    const [locked] = entriesFor(first, 'roll-b');
+    const [locked] = listEntries(first, 'roll-b');
     // 작업 디렉터리로 잡힌 폴더는 Windows 에서 이름을 바꿀 수 없다.
     const holder = spawn('git', ['hash-object', '--stdin'], {cwd: locked});
     try {
@@ -405,11 +422,12 @@ suite('Type Along storage folder', () => {
       await new Promise(resolve => holder.on('close', resolve));
     }
 
-    assert.strictEqual(entriesFor(first, 'roll-a').length, 1);
+    assert.strictEqual(listEntries(first, 'roll-a').length, 1);
     assert.deepStrictEqual(
-      entriesFor(path.join(stores, 'second'), 'roll-a'),
+      listEntries(path.join(stores, 'second'), 'roll-a'),
       []
     );
+    assert.strictEqual(readStorageSetting(), first);
   });
 
   test('set base with storage inside git repository creates no records and removes created folder', async () => {
@@ -422,7 +440,7 @@ suite('Type Along storage folder', () => {
 
       await recordProject('plain');
 
-      assert.strictEqual(entriesFor(inside, 'plain').length, 0);
+      assert.strictEqual(listEntries(inside, 'plain').length, 0);
       assert.strictEqual(existsSync(inside), false);
     } finally {
       await rm(repository, {recursive: true, force: true});
@@ -439,7 +457,30 @@ suite('Type Along storage folder', () => {
 
     const api = await start();
 
-    assert.deepStrictEqual(listed(api), ['M a.txt']);
+    assert.deepStrictEqual(describeFiles(api), ['M a.txt']);
+  });
+
+  test('start with several changed hidden repositories reverts only picked folder', async () => {
+    await useStorage('first');
+    await recordProject('pick-a');
+    writeFile('pick-a/a.txt', 'LLM\n');
+    await recordProject('pick-b');
+    writeFile('pick-b/a.txt', 'LLM\n');
+    const starting = vscode.commands.executeCommand('typeAlong.start', {
+      confirm: false,
+    });
+    await sleep(2000);
+    await vscode.commands.executeCommand(
+      'workbench.action.quickOpenSelectNext'
+    );
+
+    await vscode.commands.executeCommand(
+      'workbench.action.acceptSelectedQuickOpenItem'
+    );
+    await starting;
+
+    assert.strictEqual(readFile('pick-b/a.txt'), 'base\n');
+    assert.strictEqual(readFile('pick-a/a.txt'), 'LLM\n');
   });
 
   test('change storage while start is in progress leaves records in place', async () => {
@@ -476,7 +517,7 @@ suite('Type Along storage folder', () => {
 
       const api = await start();
 
-      assert.deepStrictEqual(listed(api), ['M a.txt']);
+      assert.deepStrictEqual(describeFiles(api), ['M a.txt']);
     } finally {
       await endSessionIfActive();
       await rm(alias, {recursive: true, force: true});

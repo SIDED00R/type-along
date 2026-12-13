@@ -1,4 +1,5 @@
 import * as assert from 'node:assert';
+
 import {align, Operation} from '../aligner';
 import {findCoveredLines, findUntypedRanges} from '../untyped_lines';
 
