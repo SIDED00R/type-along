@@ -20,6 +20,8 @@ const SNAPSHOT_IDENTITY = {
   GIT_COMMITTER_EMAIL: 'type-along@localhost',
 };
 
+const REGULAR_FILE_MODES = new Set(['100644', '100755']);
+
 /**
  * git 명령을 보낼 저장소. gitDirectory 가 없으면 root 에서 git 이 찾은 저장소를 쓰고,
  * 있으면 gitDirectory 의 저장소를 쓰며 root 를 작업 트리로 삼는다.
@@ -29,7 +31,7 @@ export interface Repository {
   gitDirectory?: string;
 }
 
-export class GitError extends Error {}
+class GitError extends Error {}
 
 function run(
   repository: Repository,
@@ -250,8 +252,6 @@ export async function deleteReference(
   }
 }
 
-const REGULAR_FILE_MODES = new Set(['100644', '100755']);
-
 /**
  * 두 커밋(tree 도 된다) 사이에 추가, 수정, 삭제된 일반 텍스트 파일.
  * 바이너리, 하위 저장소(gitlink), 심볼릭 링크는 뺀다. 수정은 전후 모두 일반 파일일 때만 넣는다.
@@ -274,7 +274,7 @@ export async function listChangedFiles(
   const lineCountEntries = (
     await runText(repository, [...common, '--numstat', base, target])
   ).split('\0');
-  const binary = new Set(
+  const binaryPaths = new Set(
     lineCountEntries
       .filter(entry => entry.startsWith('-\t-\t'))
       .map(entry => entry.slice(4))
@@ -294,7 +294,7 @@ export async function listChangedFiles(
     if (
       (status === 'A' || status === 'M' || status === 'D') &&
       regular &&
-      !binary.has(file)
+      !binaryPaths.has(file)
     ) {
       files.push({status, path: file});
     }

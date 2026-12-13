@@ -24,6 +24,15 @@ export interface Ghost {
 /** 줄 안 글자 diff 의 편집 수 상한. 넘으면 줄 가운데를 통째로 지우고 넣는 것으로 본다. */
 const MAX_CHARACTER_EDITS = 400;
 
+/** 줄 짝짓기 표의 칸 수 상한. 넘으면 순서대로 짝짓는다. */
+const MAX_PAIRING_CELLS = 250_000;
+
+/** 에디터가 자동으로 닫아 커서 뒤에 넣는 글자들. */
+const AUTO_CLOSED = /^[)\]}"'`]+$/;
+
+const WORD_CHARACTER = /[\p{L}\p{N}_$]/u;
+const LEADING_WORD = /^[\p{L}\p{N}_$]*/u;
+
 export function normalizeLineEndings(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
@@ -208,9 +217,6 @@ function refineHunk(
   builder.insert(addedLines.slice(addedIndex).join(''));
 }
 
-/** 줄 짝짓기 표의 칸 수 상한. 넘으면 순서대로 짝짓는다. */
-const MAX_PAIRING_CELLS = 250_000;
-
 function pairInOrder(
   removedStart: number,
   addedStart: number,
@@ -224,7 +230,7 @@ function pairInOrder(
 }
 
 /**
- * 줄 수가 다른 덩어리에서 지운 줄과 넣은 줄의 짝. 유사도 합이 가장 큰 짝들을 고르고(같으면 앞 줄 먼저),
+ * 줄 수가 다른 덩어리에서 지운 줄과 넣은 줄의 짝. 유사도 합이 가장 큰 짝들을 고르고,
  * 고른 짝 사이에 남은 줄은 순서대로 짝짓는다.
  */
 function pairBySimilarity(
@@ -532,9 +538,6 @@ function groupIntoSegments(changes: Change[]): Segment[] {
   return segments;
 }
 
-/** 에디터가 자동으로 닫아 커서 뒤에 넣는 글자들. */
-const AUTO_CLOSED = /^[)\]}"'`]+$/;
-
 /**
  * 양옆 편집보다 짧은 같음 조각을 편집에 합친다.
  * 서로 다른 코드 사이에서 우연히 같은 글자 몇 개가 맞춰져 빨강과 회색 글자가 흩어지는 것을 막는다.
@@ -724,9 +727,6 @@ export function findGhost(
   }
   return undefined;
 }
-
-const WORD_CHARACTER = /[\p{L}\p{N}_$]/u;
-const LEADING_WORD = /^[\p{L}\p{N}_$]*/u;
 
 /**
  * 커서 자리에서 쳐야 할 정답 단어. 회색 글자에 새로 칠 단어 글자가 있고, 커서 앞에 친 단어 조각에 빨강이 없을 때만 돌려준다.
@@ -934,10 +934,10 @@ export function findSpots(
 
 /** 칠 곳 목록에서 커서 뒤 첫 칠 곳. 없으면 처음으로 돌아간다. 칠 곳이 없으면 undefined. */
 export function findNextSpot(
-  list: number[],
+  spots: number[],
   cursor: number
 ): number | undefined {
-  return list.find(spot => spot > cursor) ?? list[0];
+  return spots.find(spot => spot > cursor) ?? spots[0];
 }
 
 /**

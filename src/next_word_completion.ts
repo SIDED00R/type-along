@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {findNextWord, findPosition} from './aligner';
 import {Session} from './session';
 

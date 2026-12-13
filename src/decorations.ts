@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {findPosition} from './aligner';
 import {judgePractice} from './practice';
 import {Session} from './session';

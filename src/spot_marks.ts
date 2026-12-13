@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {REMAINING_RULER} from './mark_colors';
 import {judgePractice} from './practice';
 import {Session} from './session';

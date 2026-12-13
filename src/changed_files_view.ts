@@ -1,9 +1,11 @@
 import * as path from 'node:path';
-import * as vscode from 'vscode';
-import {ChangedFile, ChangeStatus} from './git';
-import {Session, STATUS_LABEL} from './session';
 
-const STATUS_ICON: Record<ChangeStatus, vscode.ThemeIcon> = {
+import * as vscode from 'vscode';
+
+import {ChangedFile, ChangeStatus} from './git';
+import {LABEL_BY_STATUS, Session} from './session';
+
+const ICON_BY_STATUS: Record<ChangeStatus, vscode.ThemeIcon> = {
   A: new vscode.ThemeIcon(
     'diff-added',
     new vscode.ThemeColor('gitDecoration.addedResourceForeground')
@@ -55,13 +57,13 @@ export class ChangedFilesView
     } else if (file.status === 'D') {
       state = '삭제 · 파일을 지우면 완료';
     } else {
-      state = `${STATUS_LABEL[file.status]} · 남은 곳 ${progress.remaining}`;
+      state = `${LABEL_BY_STATUS[file.status]} · 남은 곳 ${progress.remaining}`;
     }
     const item = new vscode.TreeItem(path.posix.basename(file.path));
     item.id = file.path;
     item.description = folder === '.' ? state : `${folder} · ${state}`;
-    item.tooltip = `${file.path} (${STATUS_LABEL[file.status]})`;
-    item.iconPath = progress.done ? DONE_ICON : STATUS_ICON[file.status];
+    item.tooltip = `${file.path} (${LABEL_BY_STATUS[file.status]})`;
+    item.iconPath = progress.done ? DONE_ICON : ICON_BY_STATUS[file.status];
     item.command = {
       command: 'typeAlong.openFile',
       title: '파일 열기',

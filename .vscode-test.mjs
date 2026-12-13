@@ -10,7 +10,7 @@ for (const folder of [workspaceFolder, storageWorkspaceFolder]) {
 }
 rmSync('.vscode-test/storage-stores', {recursive: true, force: true});
 
-// 테스트용 VS Code 의 내장 AI 기능을 끈다. 켜 두면 사용자 홈의 ~/.vscode/agent-plugins 에 캐시를 쓴다.
+// 테스트용 VS Code 의 내장 AI 기능을 끈다. 실측: 켜 두면 사용자 홈의 ~/.vscode/agent-plugins 에 캐시를 쓴다.
 mkdirSync('.vscode-test/user-data/User', {recursive: true});
 writeFileSync(
   '.vscode-test/user-data/User/settings.json',

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {findOffset, findPosition, findTargetOffset} from './aligner';
 import {Session} from './session';
 import {findTargetEditor} from './target_view';
@@ -92,9 +93,9 @@ function clampInteger(
   maximum: number,
   fallback: number
 ): number {
-  const number =
+  const integer =
     typeof value === 'number' && Number.isFinite(value)
       ? Math.floor(value)
       : fallback;
-  return Math.min(maximum, Math.max(minimum, number));
+  return Math.min(maximum, Math.max(minimum, integer));
 }

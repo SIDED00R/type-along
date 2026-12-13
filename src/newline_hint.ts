@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {findGhost} from './aligner';
 import {Session} from './session';
 

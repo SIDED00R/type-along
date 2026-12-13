@@ -1,7 +1,9 @@
 import {createHash} from 'node:crypto';
 import {existsSync, promises as fs} from 'node:fs';
 import * as path from 'node:path';
+
 import * as vscode from 'vscode';
+
 import {isSameFolder, isTooBroad, isWithin, resolveRealPath} from './folders';
 import * as git from './git';
 

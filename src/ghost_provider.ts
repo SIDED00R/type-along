@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {findGhost, findPosition} from './aligner';
 import {Session} from './session';
 
@@ -27,7 +28,7 @@ export class GhostProvider implements vscode.InlineCompletionItemProvider {
       return undefined;
     }
     const end = findPosition(alignment.documentText, ghost.replaceEnd);
-    // VS Code 1.148 은 줄바꿈으로 끝나는 회색 글자를 그리지 않을 때가 있다. 줄바꿈만 있는 회색 글자는 그대로 둔다.
+    // 실측: VS Code 1.148 은 줄바꿈으로 끝나는 회색 글자를 그리지 않을 때가 있다. 줄바꿈만 있는 회색 글자는 그대로 둔다.
     const text = /[^\n]\n+$/.test(ghost.text)
       ? ghost.text.replace(/\n+$/, '')
       : ghost.text;

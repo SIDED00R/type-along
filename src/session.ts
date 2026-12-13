@@ -1,33 +1,21 @@
 import {existsSync, promises as fs, readFileSync} from 'node:fs';
 import * as path from 'node:path';
+
 import * as vscode from 'vscode';
+
 import {
   align,
   findOffset,
   matchFinalNewline,
   normalizeLineEndings,
-  Operation,
 } from './aligner';
+import {Alignment} from './alignment';
 import {findCommentRanges} from './comments';
 import * as git from './git';
 import {LlmChanges} from './llm_changes';
 import {judgePractice} from './practice';
 import * as storage from './storage';
 import {stripByteOrderMark, Targets} from './targets';
-
-export interface Alignment {
-  file: git.ChangedFile;
-  /** 줄바꿈을 LF 로 맞춘 문서 텍스트. */
-  documentText: string;
-  /** 파일 끝 줄바꿈을 문서에 맞춘 정답. */
-  target: string;
-  operations: Operation[];
-  /** diff 를 계산할 때 준 커서의 문서 위치. */
-  cursor: number | undefined;
-  /** 문서와 정답의 주석 범위. */
-  documentComments: Array<[number, number]>;
-  targetComments: Array<[number, number]>;
-}
 
 export interface FileProgress {
   done: boolean;
@@ -50,7 +38,7 @@ interface ActiveSession {
   watcher: vscode.FileSystemWatcher;
 }
 
-export const STATUS_LABEL: Record<git.ChangeStatus, string> = {
+export const LABEL_BY_STATUS: Record<git.ChangeStatus, string> = {
   A: '추가',
   M: '수정',
   D: '삭제',
@@ -265,7 +253,10 @@ export class Session implements vscode.Disposable {
     this.open(repository, base, target, files, targets, changes);
   }
 
-  /** repositories 중 끝내지 않은 세션의 target ref 가 있는 것이 있으면 이어서 열고 true 를 돌려준다. */
+  /**
+   * repositories 중 끝내지 않은 세션의 target ref 가 있는 것이 있으면 true 를 돌려준다.
+   * 그 저장소 안에 저장하지 않은 문서가 있으면 알리고 열지 않고, 없으면 세션을 이어서 연다.
+   */
   private async resumeAnyKept(
     folder: string,
     repositories: git.Repository[]
@@ -667,7 +658,7 @@ export class Session implements vscode.Disposable {
 
   private async confirmRevert(files: git.ChangedFile[]): Promise<boolean> {
     const list = files
-      .map(file => `${STATUS_LABEL[file.status]}  ${file.path}`)
+      .map(file => `${LABEL_BY_STATUS[file.status]}  ${file.path}`)
       .join('\n');
     const answer = await vscode.window.showWarningMessage(
       `바뀐 파일 ${files.length}개를 기준점으로 되돌릴까요?`,
@@ -728,7 +719,7 @@ export class Session implements vscode.Disposable {
         closedFiles.push(file.path);
       }
     }
-    // 빈 WorkspaceEdit 은 applyEdit 가 false 를 돌려주고, WorkspaceEdit.size 는 파일 삭제를 세지 않는다.
+    // 실측: 빈 WorkspaceEdit 은 applyEdit 가 false 를 돌려주고, WorkspaceEdit.size 는 파일 삭제를 세지 않는다.
     const hasEdits =
       editedDocuments.length > 0 ||
       unfinished.some(file => file.status === 'D');

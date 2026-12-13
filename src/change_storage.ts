@@ -1,6 +1,8 @@
 import {existsSync, promises as fs} from 'node:fs';
 import * as path from 'node:path';
+
 import * as vscode from 'vscode';
+
 import * as git from './git';
 import {
   findStorageProblem,
@@ -199,10 +201,10 @@ async function copyAll(
   store: string,
   commit: () => Promise<void>
 ): Promise<string[]> {
-  let started = 0;
+  let startedCount = 0;
   try {
     for (const move of moves) {
-      started++;
+      startedCount++;
       await fs.cp(move.from, move.to, {
         recursive: true,
         errorOnExist: true,
@@ -224,7 +226,7 @@ async function copyAll(
     throw buildFailure(
       error,
       '지우지 못한 사본',
-      await removeAll(moves.slice(0, started).map(move => move.to))
+      await removeAll(moves.slice(0, startedCount).map(move => move.to))
     );
   }
   return removeAll(moves.map(move => move.from));

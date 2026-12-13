@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
+
 import {AutoFinish} from './auto_finish';
+import {changeStorageFolder} from './change_storage';
 import {ChangedFilesView} from './changed_files_view';
 import {RedDecorations} from './decorations';
 import {GhostProvider} from './ghost_provider';
@@ -9,7 +11,6 @@ import {NextWordCompletion} from './next_word_completion';
 import {PracticeMode} from './practice_mode';
 import {RemainingStatus} from './remaining_status';
 import {EndChoice, Session} from './session';
-import {changeStorageFolder} from './change_storage';
 import {SpotMarks} from './spot_marks';
 import {TargetMarks} from './target_marks';
 import {TargetSync} from './target_sync';

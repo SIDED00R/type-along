@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {isWithin} from './folders';
 import {Session} from './session';
 

@@ -1,5 +1,7 @@
 import {existsSync} from 'node:fs';
+
 import * as vscode from 'vscode';
+
 import {findNextSpot, findPosition} from './aligner';
 import {judgePractice} from './practice';
 import {Session} from './session';
@@ -76,12 +78,12 @@ export async function goToNextSpot(session: Session): Promise<void> {
     await moveCursor(editor, alignment.documentText, spot);
     return;
   }
-  const left = session.files.filter(
+  const remainingFileCount = session.files.filter(
     file => !session.measureProgress(file).done
   ).length;
   vscode.window.showInformationMessage(
-    left > 0
-      ? `이 파일은 다 쳤어요. 남은 파일 ${left}개`
+    remainingFileCount > 0
+      ? `이 파일은 다 쳤어요. 남은 파일 ${remainingFileCount}개`
       : '모든 파일을 다 쳤어요. Type Along: 세션 끝내기로 마무리하세요.'
   );
 }

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {ChangedFile} from './git';
 import {
   DONE_BACKGROUND,
@@ -102,8 +103,8 @@ export class TargetMarks implements vscode.Disposable {
       file && side.document.uri.query === this.session.targetCommit
         ? this.findLines(file)
         : undefined;
-    const buildRanges = (list: number[] = []) =>
-      list
+    const buildRanges = (lineNumbers: number[] = []) =>
+      lineNumbers
         .filter(line => line < side.document.lineCount)
         .map(line => new vscode.Range(line, 0, line, 0));
     side.setDecorations(this.doneType, buildRanges(lines?.done));

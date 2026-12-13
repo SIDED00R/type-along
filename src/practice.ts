@@ -1,5 +1,5 @@
 import {findSpots, listDeleteRanges, Operation, OptionalEdit} from './aligner';
-import type {Alignment} from './session';
+import type {Alignment} from './alignment';
 import {
   buildCommentOnlyEdit,
   findCommentZones,

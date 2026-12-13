@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+
 import {ChangedFile} from './git';
 import {Session} from './session';
 

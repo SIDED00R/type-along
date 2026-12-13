@@ -39,7 +39,7 @@ export class LlmChanges {
 }
 
 /** base 를 target 으로 바꾼 diff 의 findUntypedRanges 가 걸친 target 줄. 파일 끝 줄바꿈 하나의 차이는 보지 않는다. */
-export function findChangedLines(base: string, target: string): number[] {
+function findChangedLines(base: string, target: string): number[] {
   const matched = matchFinalNewline(target, base);
   return findCoveredLines(
     matched,
