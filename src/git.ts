@@ -46,7 +46,12 @@ function run(
     : [];
   return new Promise((resolve, reject) => {
     const child = spawn('git', [...location, ...gitArguments], {
-      cwd: repository.root,
+      // 작업 폴더가 지워졌으면 숨은 저장소 폴더에서 띄워 ref 는 다룰 수 있게 한다.
+      // 평소에는 작업 폴더에서 띄운다. 저장 폴더가 작업 폴더 안이면 git 이 경로를 그 하위 폴더 기준으로 읽는다.
+      cwd:
+        repository.gitDirectory && !existsSync(repository.root)
+          ? repository.gitDirectory
+          : repository.root,
       env: {...process.env, ...options?.environment},
       windowsHide: true,
     });

@@ -172,6 +172,7 @@ suite('Type Along storage folder', () => {
   registerRepositoryPickTests();
   registerStorageChangeDuringStartTests();
   registerJunctionStorageTests();
+  registerDeletedWorkFolderTests();
 });
 
 function registerStartUntouchedFileTests(): void {
@@ -584,5 +585,23 @@ function registerJunctionStorageTests(): void {
       await rm(alias, {recursive: true, force: true});
       await rm(real, {recursive: true, force: true});
     }
+  });
+}
+
+function registerDeletedWorkFolderTests(): void {
+  test('end after work folder is deleted removes session refs', async () => {
+    const store = await useStorage('first');
+    await recordProject('vanished');
+    const [entry] = listEntries(store, 'vanished');
+    writeFile('vanished/a.txt', 'LLM\n');
+    await start();
+    await rm(path.join(WORKSPACE, 'vanished'), {recursive: true, force: true});
+
+    await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
+
+    assert.strictEqual(
+      runGit(entry, 'for-each-ref', '--format=%(refname)', 'refs/type-along/'),
+      ''
+    );
   });
 }
