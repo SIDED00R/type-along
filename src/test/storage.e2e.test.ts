@@ -76,6 +76,14 @@ async function waitUntil(condition: () => boolean): Promise<void> {
   }
 }
 
+/** condition 이 참이 될 때까지 빠른 선택 창을 닫는다. 20초 기다린다. */
+async function closeQuickOpenUntil(condition: () => boolean): Promise<void> {
+  for (let wait = 0; wait < 200 && !condition(); wait++) {
+    await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+    await sleep(100);
+  }
+}
+
 async function activateExtension(): Promise<TypeAlongApi> {
   const extension = vscode.extensions.getExtension<TypeAlongApi>(
     'sided00r.type-along'
@@ -533,17 +541,24 @@ function registerStorageChangeDuringStartTests(): void {
     writeFile('busy-a/a.txt', 'LLM\n');
     await recordProject('busy-b');
     writeFile('busy-b/a.txt', 'LLM\n');
-    const starting = vscode.commands.executeCommand('typeAlong.start', {
-      confirm: false,
+    const {session} = await activateExtension();
+    let settled = false;
+    const starting = Promise.resolve(
+      vscode.commands.executeCommand('typeAlong.start', {confirm: false})
+    ).finally(() => {
+      settled = true;
     });
-    await sleep(1000);
+    await waitUntil(() => session.isWorking);
+    assert.ok(session.isWorking, '따라치기 시작이 진행 중이 아님');
 
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
       folder: path.join(STORES, 'second'),
     });
 
     assert.strictEqual(existsSync(path.join(STORES, 'second')), false);
-    await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+    // 저장소를 고르는 선택 창은 시작이 숨은 저장소들을 살핀 뒤에 열려 언제 열릴지 알 수 없다.
+    await closeQuickOpenUntil(() => settled);
+    assert.ok(settled, '따라치기 시작이 끝나지 않음');
     await starting;
   });
 }
