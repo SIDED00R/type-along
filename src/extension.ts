@@ -1,9 +1,12 @@
+import {inspect} from 'node:util';
+
 import * as vscode from 'vscode';
 
 import {AutoFinish} from './auto_finish';
 import {changeStorageFolder} from './change_storage';
 import {ChangedFilesView} from './changed_files_view';
 import {RedDecorations} from './decorations';
+import {formatErrorMessage} from './error_message';
 import {GhostProvider} from './ghost_provider';
 import {goToNextSpot, openFile} from './navigation';
 import {NewlineHint} from './newline_hint';
@@ -113,9 +116,9 @@ async function report(task: Promise<void>): Promise<void> {
   try {
     await task;
   } catch (error) {
-    vscode.window.showErrorMessage(
-      `Type Along: ${error instanceof Error ? error.message : String(error)}`
-    );
+    // 실측: 확장 호스트 콘솔은 Error 의 stack 만 넘겨 cause 가 빠진다.
+    console.error(`Type Along: ${inspect(error)}`);
+    vscode.window.showErrorMessage(`Type Along: ${formatErrorMessage(error)}`);
   }
 }
 

@@ -1,7 +1,10 @@
 import {spawn} from 'node:child_process';
-import {promises as fs, realpathSync} from 'node:fs';
+import {existsSync, promises as fs} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+
+import {formatErrorMessage} from './error_message';
+import {resolveRealPath} from './folders';
 
 export const BASE_REFERENCE = 'refs/type-along/base';
 export const TARGET_REFERENCE = 'refs/type-along/target';
@@ -96,19 +99,27 @@ export async function findRepositoryRoot(
       folder,
       (await runText({root: folder}, ['rev-parse', '--show-cdup'])).trim()
     );
-  } catch {
-    return undefined;
+  } catch (error) {
+    // git 저장소 밖이면 rev-parse 가 실패한다.
+    if (error instanceof GitError) {
+      return undefined;
+    }
+    // git 이 설치되지 않았거나 폴더가 없으면 git 을 띄우지 못한다. 저장소가 없는 것으로 본다.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      console.warn(
+        `Type Along: ${folder} 에서 git 을 실행하지 못해 저장소가 없는 것으로 봄: ${formatErrorMessage(error)}`
+      );
+      return undefined;
+    }
+    throw error;
   }
-  try {
-    return isSamePath(
-      realpathSync.native(candidate),
-      realpathSync.native(topLevel)
-    )
-      ? candidate
-      : topLevel;
-  } catch {
-    return topLevel;
-  }
+  const realCandidate = resolveRealPath(candidate);
+  const realTopLevel = resolveRealPath(topLevel);
+  return realCandidate !== undefined &&
+    realTopLevel !== undefined &&
+    isSamePath(realCandidate, realTopLevel)
+    ? candidate
+    : topLevel;
 }
 
 function isSamePath(left: string, right: string): boolean {
@@ -132,8 +143,19 @@ export async function resolveCommit(
         ])
       ).trim() || undefined
     );
-  } catch {
-    return undefined;
+  } catch (error) {
+    // ref 가 없으면 rev-parse 가 실패한다.
+    if (error instanceof GitError) {
+      return undefined;
+    }
+    // 작업 폴더가 지워졌으면 git 을 띄우지 못한다. 그 ref 는 없는 것으로 본다.
+    if (!existsSync(repository.root)) {
+      console.warn(
+        `Type Along: ${repository.root} 가 없어 ${reference} 를 읽지 못함: ${formatErrorMessage(error)}`
+      );
+      return undefined;
+    }
+    throw error;
   }
 }
 

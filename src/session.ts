@@ -11,6 +11,7 @@ import {
 } from './aligner';
 import {Alignment} from './alignment';
 import {findCommentRanges} from './comments';
+import {formatErrorMessage} from './error_message';
 import * as git from './git';
 import {LlmChanges} from './llm_changes';
 import {judgePractice} from './practice';
@@ -360,7 +361,8 @@ export class Session implements vscode.Disposable {
       throw new Error(
         `끝내지 않은 따라치기 세션(커밋 ${commit})을 열지 못했어요(${formatErrorMessage(error)}). ` +
           `되살리려면 ${command} restore --source=${commit} -- <경로>, ` +
-          `세션을 버리려면 ${command} update-ref -d ${git.TARGET_REFERENCE} 와 ${command} update-ref -d ${git.BASE_REFERENCE}`
+          `세션을 버리려면 ${command} update-ref -d ${git.TARGET_REFERENCE} 와 ${command} update-ref -d ${git.BASE_REFERENCE}`,
+        {cause: error}
       );
     }
     if (this.active) {
@@ -764,7 +766,8 @@ async function revertWorkingTree(
     throw new Error(
       `작업 트리를 되돌리다 실패했어요(${formatErrorMessage(error)}). LLM 버전은 커밋 ${commit}에 보관돼 있어요. ` +
         `Type Along: 따라치기 시작을 다시 실행하면 이어서 열고, ` +
-        `되살리려면 ${git.formatCommandPrefix(repository)} restore --source=${commit} -- <경로>`
+        `되살리려면 ${git.formatCommandPrefix(repository)} restore --source=${commit} -- <경로>`,
+      {cause: error}
     );
   }
 }
@@ -796,8 +799,11 @@ async function findChangedRepositories(
       ) {
         continue;
       }
-    } catch {
+    } catch (error) {
       // 확인하지 못한 폴더는 고를 거리에 남긴다.
+      console.warn(
+        `Type Along: ${repository.root} 가 기준점과 다른지 확인하지 못함: ${formatErrorMessage(error)}`
+      );
     }
     changed.push(repository);
   }
@@ -855,8 +861,4 @@ function haveSameFiles(
         file.status === right[index].status && file.path === right[index].path
     )
   );
-}
-
-function formatErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

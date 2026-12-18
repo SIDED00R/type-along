@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import {formatErrorMessage} from './error_message';
 import * as git from './git';
 import {
   findStorageProblem,
@@ -185,7 +186,10 @@ async function renameBack(renamed: Move[]): Promise<string[]> {
   for (const move of [...renamed].reverse()) {
     try {
       await fs.rename(move.to, move.from);
-    } catch {
+    } catch (error) {
+      console.warn(
+        `Type Along: ${move.to} 를 옛 폴더로 되돌리지 못함: ${formatErrorMessage(error)}`
+      );
       stuck.push(move.to);
     }
   }
@@ -243,7 +247,10 @@ async function removeAll(folders: string[]): Promise<string[]> {
         maxRetries: 5,
         retryDelay: 200,
       });
-    } catch {
+    } catch (error) {
+      console.warn(
+        `Type Along: ${folder} 를 지우지 못함: ${formatErrorMessage(error)}`
+      );
       failed.push(folder);
     }
   }
@@ -255,9 +262,9 @@ function buildFailure(
   label: string,
   leftovers: string[]
 ): Error {
-  const reason = error instanceof Error ? error.message : String(error);
   const rest = leftovers.length > 0 ? ` ${label}: ${leftovers.join(', ')}` : '';
   return new Error(
-    `저장 위치를 바꾸지 못했어요(${reason}). 저장 폴더 설정은 그대로예요.${rest}`
+    `저장 위치를 바꾸지 못했어요(${formatErrorMessage(error)}). 저장 폴더 설정은 그대로예요.${rest}`,
+    {cause: error}
   );
 }

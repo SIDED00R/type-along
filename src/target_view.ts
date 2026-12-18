@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import {formatErrorMessage} from './error_message';
 import {ChangedFile} from './git';
 import {Session} from './session';
 
@@ -128,9 +129,9 @@ export class TargetView
       vscode.window.tabGroups
         .close(tabs, true)
         .then(undefined, (error: unknown) => {
-          const reason = error instanceof Error ? error.message : String(error);
+          console.error('Type Along: LLM 버전 탭을 닫지 못함', error);
           vscode.window.showWarningMessage(
-            `Type Along: LLM 버전 탭을 닫지 못했어요(${reason}).`
+            `Type Along: LLM 버전 탭을 닫지 못했어요(${formatErrorMessage(error)}).`
           );
         });
     }
