@@ -520,7 +520,7 @@ function registerRepositoryPickTests(): void {
     const starting = vscode.commands.executeCommand('typeAlong.start', {
       confirm: false,
     });
-    await sleep(2000);
+    await sleep(5000);
     await vscode.commands.executeCommand(
       'workbench.action.quickOpenSelectNext'
     );
