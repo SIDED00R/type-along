@@ -18,7 +18,7 @@ import {judgePractice} from './practice';
 import * as storage from './storage';
 import {stripByteOrderMark, Targets} from './targets';
 
-export interface FileProgress {
+interface FileProgress {
   done: boolean;
   /**
    * 아직 칠 곳의 수. 주석만 다른 곳은 빼고 세되, 빼고 나서 칠 곳이 없는데 완료가 아니면 함께 센다.
@@ -604,14 +604,14 @@ export class Session implements vscode.Disposable {
     const watcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(repository.root, '**/*')
     );
-    const onFileEvent = (uri: vscode.Uri) => {
+    const handleFileEvent = (uri: vscode.Uri) => {
       if (this.findFile(uri)) {
         this.scheduleProgress();
       }
     };
-    watcher.onDidCreate(onFileEvent);
-    watcher.onDidChange(onFileEvent);
-    watcher.onDidDelete(onFileEvent);
+    watcher.onDidCreate(handleFileEvent);
+    watcher.onDidChange(handleFileEvent);
+    watcher.onDidDelete(handleFileEvent);
     this.active = {repository, base, target, files, targets, changes, watcher};
     this.alignments.clear();
     this.activeChanged.fire(true);
@@ -659,14 +659,14 @@ export class Session implements vscode.Disposable {
   }
 
   private async confirmRevert(files: git.ChangedFile[]): Promise<boolean> {
-    const list = files
+    const fileLines = files
       .map(file => `${LABEL_BY_STATUS[file.status]}  ${file.path}`)
       .join('\n');
     const answer = await vscode.window.showWarningMessage(
       `바뀐 파일 ${files.length}개를 기준점으로 되돌릴까요?`,
       {
         modal: true,
-        detail: `${list}\n\nLLM이 만든 내용은 git에 보관해 두고, 되돌린 파일을 하나씩 따라 칩니다. 새 파일은 빈 파일이 됩니다.`,
+        detail: `${fileLines}\n\nLLM이 만든 내용은 git에 보관해 두고, 되돌린 파일을 하나씩 따라 칩니다. 새 파일은 빈 파일이 됩니다.`,
       },
       '되돌리기'
     );

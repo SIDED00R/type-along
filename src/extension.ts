@@ -16,7 +16,7 @@ import {RemainingStatus} from './remaining_status';
 import {EndChoice, Session} from './session';
 import {SpotMarks} from './spot_marks';
 import {TargetMarks} from './target_marks';
-import {TargetSync} from './target_sync';
+import {TargetSynchronizer} from './target_synchronizer';
 import {TargetView} from './target_view';
 
 /** 통합 테스트가 확장 내부 상태를 읽는 통로. */
@@ -41,7 +41,7 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
     spotMarks,
     targetMarks,
     status,
-    new TargetSync(session),
+    new TargetSynchronizer(session),
     new NewlineHint(session),
     new AutoFinish(session, report),
     vscode.window.createTreeView('typeAlong.files', {treeDataProvider: view}),

@@ -10,13 +10,13 @@ export type Operation =
   | {kind: 'delete'; start: number; end: number}
   | {kind: 'insert'; at: number; text: string};
 
-export interface Position {
+interface Position {
   line: number;
   character: number;
 }
 
 /** 커서 자리의 회색 글자. 문서의 [커서, replaceEnd) 를 text 로 바꾸는 모양이고, 그 범위의 글자는 text 의 앞부분과 같다. */
-export interface Ghost {
+interface Ghost {
   text: string;
   replaceEnd: number;
 }

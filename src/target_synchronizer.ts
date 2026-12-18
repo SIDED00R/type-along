@@ -8,19 +8,19 @@ import {findTargetEditor} from './target_view';
  * 따라 치는 편집기의 커서 자리에 해당하는 정답 줄이 옆 창 LLM 버전에서도 화면의 같은 높이에 오도록 옆 창을 스크롤한다.
  * 커서가 화면 밖이면 맨 위 줄을 기준으로 맞춘다.
  */
-export class TargetSync implements vscode.Disposable {
+export class TargetSynchronizer implements vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[];
 
   constructor(private readonly session: Session) {
     this.subscriptions = [
       vscode.window.onDidChangeTextEditorSelection(event =>
-        this.sync(event.textEditor)
+        this.synchronize(event.textEditor)
       ),
       vscode.window.onDidChangeTextEditorVisibleRanges(event =>
-        this.sync(event.textEditor)
+        this.synchronize(event.textEditor)
       ),
       vscode.window.onDidChangeVisibleTextEditors(editors =>
-        editors.forEach(editor => this.sync(editor))
+        editors.forEach(editor => this.synchronize(editor))
       ),
     ];
   }
@@ -29,7 +29,7 @@ export class TargetSync implements vscode.Disposable {
     vscode.Disposable.from(...this.subscriptions).dispose();
   }
 
-  private sync(editor: vscode.TextEditor): void {
+  private synchronize(editor: vscode.TextEditor): void {
     const file = this.session.findFile(editor.document.uri);
     const side = file && findTargetEditor(file);
     const visible = editor.visibleRanges[0];

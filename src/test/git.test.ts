@@ -154,10 +154,10 @@ function registerRepositoryRootTests(): void {
   test('repository root junction to subfolder returns real root', async () => {
     const real = path.join(workspace, 'real 저장소');
     makeRepository(real, {'a.txt': 'a\n', 'sub/b.txt': 'b\n'});
-    const subLink = path.join(workspace, 'subLink');
-    symlinkSync(path.join(real, 'sub'), subLink, 'junction');
+    const subfolderLink = path.join(workspace, 'subLink');
+    symlinkSync(path.join(real, 'sub'), subfolderLink, 'junction');
 
-    const root = await findRepositoryRoot(subLink);
+    const root = await findRepositoryRoot(subfolderLink);
 
     assert.strictEqual(realpathSync.native(root!), realpathSync.native(real));
   });

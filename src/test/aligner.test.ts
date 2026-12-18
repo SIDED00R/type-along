@@ -20,7 +20,7 @@ func main() {
 }
 `;
 
-const MAIN_PY = `from calc import add, average
+const MAIN_PYTHON = `from calc import add, average
 
 
 def main():
@@ -33,8 +33,8 @@ if __name__ == "__main__":
     main()
 `;
 
-/** MAIN_PY 를 if 줄 첫 글자까지 친 문서. 자동 들여쓰기가 남긴 네 칸 뒤에 i 를 쳤다. */
-const MAIN_PY_TYPING_IF = `from calc import add, average
+/** MAIN_PYTHON 을 if 줄 첫 글자까지 친 문서. 자동 들여쓰기가 남긴 네 칸 뒤에 i 를 쳤다. */
+const MAIN_PYTHON_TYPING_IF = `from calc import add, average
 
 
 def main():
@@ -73,7 +73,7 @@ suite('aligner', () => {
 
 function registerAlignEditTests(): void {
   test('align typed first character after auto indent marks only leftover indent red', () => {
-    const red = readRedTexts(MAIN_PY_TYPING_IF, MAIN_PY, 161);
+    const red = readRedTexts(MAIN_PYTHON_TYPING_IF, MAIN_PYTHON, 161);
 
     assert.deepStrictEqual(red, ['    ']);
   });

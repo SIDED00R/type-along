@@ -39,7 +39,7 @@ class GitError extends Error {}
 function run(
   repository: Repository,
   gitArguments: string[],
-  options: {input?: string; environment?: NodeJS.ProcessEnv} = {}
+  options?: {input?: string; environment?: NodeJS.ProcessEnv}
 ): Promise<Buffer> {
   const location = repository.gitDirectory
     ? [`--git-dir=${repository.gitDirectory}`, `--work-tree=${repository.root}`]
@@ -47,7 +47,7 @@ function run(
   return new Promise((resolve, reject) => {
     const child = spawn('git', [...location, ...gitArguments], {
       cwd: repository.root,
-      env: {...process.env, ...options.environment},
+      env: {...process.env, ...options?.environment},
       windowsHide: true,
     });
     const output: Buffer[] = [];
@@ -63,14 +63,14 @@ function run(
         reject(new GitError(`git ${gitArguments[0]} 실패: ${message}`));
       }
     });
-    child.stdin.end(options.input ?? '');
+    child.stdin.end(options?.input ?? '');
   });
 }
 
 export async function runText(
   repository: Repository,
   gitArguments: string[],
-  options: {input?: string; environment?: NodeJS.ProcessEnv} = {}
+  options?: {input?: string; environment?: NodeJS.ProcessEnv}
 ): Promise<string> {
   return (await run(repository, gitArguments, options)).toString('utf8');
 }

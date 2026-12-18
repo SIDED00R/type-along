@@ -25,7 +25,7 @@ func main() {
 }
 `;
 
-const CALC_BASE = `package calc
+const CALCULATOR_BASE = `package calc
 
 // Add returns the sum of a and b.
 func Add(a, b int) int {
@@ -43,7 +43,7 @@ func Mul(a, b int) int {
 }
 `;
 
-const CALC_LLM = `package calc
+const CALCULATOR_LLM = `package calc
 
 import "errors"
 
@@ -219,12 +219,12 @@ function registerFillTests(): void {
   });
 
   test('end with fill without open documents restores llm version', async () => {
-    changeAfterCommit('fill-closed/calc.go', CALC_BASE, CALC_LLM);
+    changeAfterCommit('fill-closed/calc.go', CALCULATOR_BASE, CALCULATOR_LLM);
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'fill'});
 
-    assert.strictEqual(readFile('fill-closed/calc.go'), CALC_LLM);
+    assert.strictEqual(readFile('fill-closed/calc.go'), CALCULATOR_LLM);
   });
 
   test('end with fill deletes file removed by llm when only deletions remain', async () => {
@@ -245,7 +245,7 @@ function registerFillTests(): void {
 
 function registerEndTests(): void {
   test('end with unfinished files deletes target and base refs', async () => {
-    changeAfterCommit('end-refs/calc.go', CALC_BASE, CALC_LLM);
+    changeAfterCommit('end-refs/calc.go', CALCULATOR_BASE, CALCULATOR_LLM);
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
@@ -257,12 +257,12 @@ function registerEndTests(): void {
   });
 
   test('end with keep leaves files as typed', async () => {
-    changeAfterCommit('keep-files/calc.go', CALC_BASE, CALC_LLM);
+    changeAfterCommit('keep-files/calc.go', CALCULATOR_BASE, CALCULATOR_LLM);
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
 
-    assert.strictEqual(readFile('keep-files/calc.go'), CALC_BASE);
+    assert.strictEqual(readFile('keep-files/calc.go'), CALCULATOR_BASE);
   });
 
   test('saving fully typed files ends session and deletes both refs', async () => {
