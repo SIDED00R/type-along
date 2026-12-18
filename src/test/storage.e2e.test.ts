@@ -149,6 +149,24 @@ suite('Type Along storage folder', () => {
     await rm(stores, {recursive: true, force: true});
   });
 
+  registerStartUntouchedFileTests();
+  registerNoGitFolderTests();
+  registerStorageMoveTests();
+  registerStorageInsideFolderTests();
+  registerPartialSaveTests();
+  registerNextBaseTests();
+  registerFinishDeletedFileTests();
+  registerFinishOnlyDeletedFileTests();
+  registerEndTests();
+  registerStorageChangeRefusalTests();
+  registerStorageChangeRollbackTests();
+  registerStorageLocationTests();
+  registerRepositoryPickTests();
+  registerStorageChangeDuringStartTests();
+  registerJunctionStorageTests();
+});
+
+function registerStartUntouchedFileTests(): void {
   test('start with hidden storage leaves files outside chosen folder untouched', async () => {
     await useStorage('first');
     writeFile('outside-chosen/a.txt', 'base\n');
@@ -174,7 +192,9 @@ suite('Type Along storage folder', () => {
 
     assert.strictEqual(readFile('excluded/node_modules/lib.js'), 'lib2\n');
   });
+}
 
+function registerNoGitFolderTests(): void {
   test('set base and start with hidden storage create no git folder in work folders', async () => {
     await useStorage('first');
     writeFile('no-git/a.txt', 'base\n');
@@ -189,7 +209,9 @@ suite('Type Along storage folder', () => {
     );
     assert.strictEqual(existsSync(path.join(workspace, '.git')), false);
   });
+}
 
+function registerStorageMoveTests(): void {
   test('change storage moves records out of old folder into new folder', async () => {
     const first = await useStorage('first');
     await recordProject('moving');
@@ -215,7 +237,9 @@ suite('Type Along storage folder', () => {
 
     assert.strictEqual(readFile('moved-start/a.txt'), 'base\n');
   });
+}
 
+function registerStorageInsideFolderTests(): void {
   test('set base with storage inside chosen folder keeps storage out of changed files', async () => {
     const inner = path.join(workspace, 'inner', '.type-along');
     await useStorageFolder(inner);
@@ -231,7 +255,9 @@ suite('Type Along storage folder', () => {
       await rm(inner, {recursive: true, force: true});
     }
   });
+}
 
+function registerPartialSaveTests(): void {
   test('saving only some fully typed files keeps hidden storage session open', async () => {
     await useStorage('first');
     writeFile('partly-saved/a.txt', 'a\n');
@@ -248,7 +274,9 @@ suite('Type Along storage folder', () => {
 
     assert.strictEqual(api.session.isActive, true);
   });
+}
 
+function registerNextBaseTests(): void {
   test('saving all fully typed files records them as next base', async () => {
     const store = await useStorage('first');
     writeFile('next-base/a.txt', 'a\n');
@@ -287,7 +315,9 @@ suite('Type Along storage folder', () => {
       'b\n'
     );
   });
+}
 
+function registerFinishDeletedFileTests(): void {
   test('finish leaves files deleted by llm out of next base', async () => {
     const store = await useStorage('first');
     writeFile('removed/a.txt', 'a\n');
@@ -310,7 +340,9 @@ suite('Type Along storage folder', () => {
       'a.txt\n'
     );
   });
+}
 
+function registerFinishOnlyDeletedFileTests(): void {
   test('finish with only deleted files keeps unlisted changes out of next base', async () => {
     const store = await useStorage('first');
     writeFile('only-removed/b.txt', 'b\n');
@@ -337,7 +369,9 @@ suite('Type Along storage folder', () => {
       'b\n'
     );
   });
+}
 
+function registerEndTests(): void {
   test('end with all files typed but unsaved records saved content as next base', async () => {
     const store = await useStorage('first');
     writeFile('stopped/a.txt', 'a\n');
@@ -374,7 +408,9 @@ suite('Type Along storage folder', () => {
       ''
     );
   });
+}
 
+function registerStorageChangeRefusalTests(): void {
   test('change storage to recorded folder leaves records in place', async () => {
     const first = await useStorage('first');
     await recordProject('self');
@@ -404,7 +440,9 @@ suite('Type Along storage folder', () => {
     assert.strictEqual(listEntries(first, 'other-window').length, 1);
     assert.strictEqual(existsSync(path.join(stores, 'second')), false);
   });
+}
 
+function registerStorageChangeRollbackTests(): void {
   test('change storage failing midway moves earlier records back and keeps setting', async () => {
     const first = await useStorage('first');
     await recordProject('roll-a');
@@ -429,7 +467,9 @@ suite('Type Along storage folder', () => {
     );
     assert.strictEqual(readStorageSetting(), first);
   });
+}
 
+function registerStorageLocationTests(): void {
   test('set base with storage inside git repository creates no records and removes created folder', async () => {
     const repository = path.join(workspace, 'some-repo');
     mkdirSync(repository, {recursive: true});
@@ -459,7 +499,9 @@ suite('Type Along storage folder', () => {
 
     assert.deepStrictEqual(describeFiles(api), ['M a.txt']);
   });
+}
 
+function registerRepositoryPickTests(): void {
   test('start with several changed hidden repositories reverts only picked folder', async () => {
     await useStorage('first');
     await recordProject('pick-a');
@@ -482,7 +524,9 @@ suite('Type Along storage folder', () => {
     assert.strictEqual(readFile('pick-b/a.txt'), 'base\n');
     assert.strictEqual(readFile('pick-a/a.txt'), 'LLM\n');
   });
+}
 
+function registerStorageChangeDuringStartTests(): void {
   test('change storage while start is in progress leaves records in place', async () => {
     await useStorage('first');
     await recordProject('busy-a');
@@ -502,7 +546,9 @@ suite('Type Along storage folder', () => {
     await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
     await starting;
   });
+}
 
+function registerJunctionStorageTests(): void {
   test('start with storage inside real path of junction folder keeps storage out of changed files', async () => {
     const real = path.join(workspace, 'real-proj');
     const alias = path.join(workspace, 'alias-proj');
@@ -524,4 +570,4 @@ suite('Type Along storage folder', () => {
       await rm(real, {recursive: true, force: true});
     }
   });
-});
+}

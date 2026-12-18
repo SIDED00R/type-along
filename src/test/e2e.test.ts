@@ -147,6 +147,14 @@ suite('Type Along', () => {
     commitAll('cleanup');
   });
 
+  registerStartRevertTests();
+  registerStartGitStateTests();
+  registerFillTests();
+  registerEndTests();
+  registerKeptTargetTests();
+});
+
+function registerStartRevertTests(): void {
   test('start restores modified file to base content', async () => {
     changeAfterCommit('start-restore/a.txt', 'a1\n', 'a1\na2\n');
 
@@ -172,7 +180,9 @@ suite('Type Along', () => {
 
     assert.strictEqual(readFile('start-deleted/old.txt'), 'old\n');
   });
+}
 
+function registerStartGitStateTests(): void {
   test('start keeps llm version in target ref', async () => {
     changeAfterCommit('start-target/a.txt', 'a1\n', 'a1\na2\n');
 
@@ -191,7 +201,9 @@ suite('Type Along', () => {
 
     assert.strictEqual(runGit('diff', '--cached', '--name-only'), '');
   });
+}
 
+function registerFillTests(): void {
   test('end with fill writes llm version into open typed document', async () => {
     writeFile('fill-open/hello.go', GO_HELLO);
     await start();
@@ -229,7 +241,9 @@ suite('Type Along', () => {
       false
     );
   });
+}
 
+function registerEndTests(): void {
   test('end with unfinished files deletes target and base refs', async () => {
     changeAfterCommit('end-refs/calc.go', CALC_BASE, CALC_LLM);
     await start();
@@ -269,7 +283,9 @@ suite('Type Along', () => {
       ''
     );
   });
+}
 
+function registerKeptTargetTests(): void {
   test('start with kept target ref leaves it unchanged', async () => {
     changeAfterCommit('kept-ref/a.txt', 'a\nb\n', 'a\nB\n');
     await start();
@@ -287,4 +303,4 @@ suite('Type Along', () => {
       reloaded.dispose();
     }
   });
-});
+}

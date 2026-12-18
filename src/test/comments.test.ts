@@ -27,6 +27,19 @@ function readRedTexts(text: string, target: string): string[] {
 }
 
 suite('comments', () => {
+  registerPythonCommentTests();
+  registerBlockCommentTests();
+  registerJavascriptCommentTests();
+  registerKotlinCommentTests();
+  registerStyleSheetCommentTests();
+  registerHashCommentTests();
+  registerPracticeDoneTests();
+  registerCommentOnlyEditSpotTests();
+  registerCommentMarkerSpotTests();
+  registerPracticeRedAndPendingTests();
+});
+
+function registerPythonCommentTests(): void {
   test('comment ranges python hash inside string is not comment', () => {
     const comments = readComments('x = "# 아님"  # 주석\n', 'a.py');
 
@@ -56,7 +69,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(comments, []);
   });
+}
 
+function registerBlockCommentTests(): void {
   test('comment ranges closed block comment spans lines', () => {
     const comments = readComments('/* 블록\n주석 */\n', 'a.ts');
 
@@ -68,7 +83,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(comments, []);
   });
+}
 
+function registerJavascriptCommentTests(): void {
   test('comment ranges javascript regex holding escaped slashes is not comment', () => {
     const comments = readComments(
       'const ok = /^https?:\\/\\//.test(u) && a;\n',
@@ -107,7 +124,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(comments, ['// 호출']);
   });
+}
 
+function registerKotlinCommentTests(): void {
   test('comment ranges kotlin raw string backslash does not escape closing quotes', () => {
     const comments = readComments(
       'val p = """C:\\dir\\"""\nval u = """http://x"""; go(2)\n',
@@ -125,7 +144,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(comments, []);
   });
+}
 
+function registerStyleSheetCommentTests(): void {
   test('comment ranges scss unquoted url keeps double slash out and finds comment after it', () => {
     const comments = readComments(
       'a { background: url(http://x/a.png); color: red; } // 끝\n',
@@ -143,7 +164,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(comments, []);
   });
+}
 
+function registerHashCommentTests(): void {
   test('comment ranges dockerfile hash after code is not comment', () => {
     const comments = readComments(
       '# 기반 이미지\nFROM node # 아님\nRUN echo a#b\n',
@@ -170,7 +193,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(comments, ['# 줄 주석']);
   });
+}
 
+function registerPracticeDoneTests(): void {
   test('practice skipped comment lines and docstrings count as done', () => {
     const practice = judgePython(
       'x = 1\ny = 2\n',
@@ -204,7 +229,9 @@ suite('comments', () => {
 
     assert.strictEqual(practice.done, false);
   });
+}
 
+function registerCommentOnlyEditSpotTests(): void {
   test('practice edited trailing comment is not a spot', () => {
     const practice = judgePython(
       'x = 1  # 둘\nz = 0\n',
@@ -231,7 +258,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(practice.spots, [4]);
   });
+}
 
+function registerCommentMarkerSpotTests(): void {
   test('practice removing only comment marker beside other code change remains a spot', () => {
     const practice = judgePython(
       'a = 0\n# x = 1\nb = 2\n',
@@ -258,7 +287,9 @@ suite('comments', () => {
 
     assert.deepStrictEqual(practice.spots, [33]);
   });
+}
 
+function registerPracticeRedAndPendingTests(): void {
   test('practice typo inside comment is not red while code typo is', () => {
     const red = readRedTexts(
       'x = 1  # 둘둘\nz = 1\n',
@@ -288,4 +319,4 @@ suite('comments', () => {
 
     assert.deepStrictEqual(practice.pending, [[9, 10]]);
   });
-});
+}

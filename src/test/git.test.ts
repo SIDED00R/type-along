@@ -66,9 +66,9 @@ async function snapshotOutside(workspace: string): Promise<OutsideSnapshot> {
   return {root, repository, base, target};
 }
 
-suite('git', () => {
-  let workspace: string;
+let workspace: string;
 
+suite('git', () => {
   setup(() => {
     workspace = mkdtempSync(path.join(os.tmpdir(), 'type-along-git-test-'));
   });
@@ -82,6 +82,12 @@ suite('git', () => {
     });
   });
 
+  registerChangedFileTests();
+  registerRestoreTests();
+  registerRepositoryRootTests();
+});
+
+function registerChangedFileTests(): void {
   test('changed files gitlink in working tree is excluded', async () => {
     const root = path.join(workspace, 'repo');
     makeRepository(root, {'m.txt': 'base\n'});
@@ -118,7 +124,9 @@ suite('git', () => {
       {status: 'A', path: 'b.txt'},
     ]);
   });
+}
 
+function registerRestoreTests(): void {
   test('restore working tree with outside git directory writes base content back', async () => {
     const {root, repository, base} = await snapshotOutside(workspace);
 
@@ -129,7 +137,9 @@ suite('git', () => {
       'base\n'
     );
   });
+}
 
+function registerRepositoryRootTests(): void {
   test('repository root subfolder opened through junction returns junction root', async () => {
     const real = path.join(workspace, 'real 저장소');
     makeRepository(real, {'a.txt': 'a\n', 'sub/b.txt': 'b\n'});
@@ -155,4 +165,4 @@ suite('git', () => {
   test('repository root folder outside any repository returns undefined', async () => {
     assert.strictEqual(await findRepositoryRoot(workspace), undefined);
   });
-});
+}

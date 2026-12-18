@@ -58,6 +58,20 @@ function readInsertedTexts(text: string, target: string): string[] {
 }
 
 suite('aligner', () => {
+  registerAlignEditTests();
+  registerAlignCursorTests();
+  registerAlignPairingTests();
+  registerAlignSurrogateTests();
+  registerGhostLineTests();
+  registerGhostInsertPositionTests();
+  registerGhostContinuationTests();
+  registerNextWordTests();
+  registerSpotTests();
+  registerTargetOffsetTests();
+  registerLineEndingTests();
+});
+
+function registerAlignEditTests(): void {
   test('align typed first character after auto indent marks only leftover indent red', () => {
     const red = readRedTexts(MAIN_PY_TYPING_IF, MAIN_PY, 161);
 
@@ -92,7 +106,9 @@ suite('aligner', () => {
 
     assert.deepStrictEqual(red, ['result := a + b']);
   });
+}
 
+function registerAlignCursorTests(): void {
   test('align cursor before auto closed brackets keeps them out of red', () => {
     const red = readRedTexts('x := f(g())', 'x := f(g(xyz), abc)\n', 9);
 
@@ -114,7 +130,9 @@ suite('aligner', () => {
 
     assert.deepStrictEqual(red, []);
   });
+}
 
+function registerAlignPairingTests(): void {
   test('align removed line beside edited line pairs edited line by similarity', () => {
     const red = readRedTexts(
       'a\nold_line_to_delete()\nvalue = compute(x)\nb\n',
@@ -153,7 +171,9 @@ suite('aligner', () => {
 
     assert.deepStrictEqual(inserted, ['2', 'a = 3\n']);
   });
+}
 
+function registerAlignSurrogateTests(): void {
   test('align emoji sharing high surrogate keeps the pair whole', () => {
     const red = readRedTexts('x\u{1F600}y\n', 'x\u{1F603}y\n');
 
@@ -165,7 +185,9 @@ suite('aligner', () => {
 
     assert.deepStrictEqual(red, ['\u{1F300}']);
   });
+}
 
+function registerGhostLineTests(): void {
   test('ghost on whitespace only cursor line does not jump to indented line below', () => {
     const text = 'x = 1\n    ';
     const target = 'x = 1\ny = 2\n    z = 3';
@@ -189,7 +211,9 @@ suite('aligner', () => {
 
     assert.deepStrictEqual(ghost, {text: 'abc', replaceEnd: 0});
   });
+}
 
+function registerGhostInsertPositionTests(): void {
   test('ghost at start of line to delete shows replacement', () => {
     const text = 'x\n\tresult := a + b\ny\n';
 
@@ -221,7 +245,9 @@ suite('aligner', () => {
 
     assert.deepStrictEqual(ghost, {text: 'ln("hello")\n}\n', replaceEnd: 10});
   });
+}
 
+function registerGhostContinuationTests(): void {
   test('ghost inside auto closed parentheses stops before insert that cannot slide', () => {
     const text = 'fmt.Println()';
 
@@ -253,7 +279,9 @@ suite('aligner', () => {
 
     assert.strictEqual(ghost, undefined);
   });
+}
 
+function registerNextWordTests(): void {
   test('next word typed fragment joins ghost word characters', () => {
     const text = '    s';
 
@@ -285,7 +313,9 @@ suite('aligner', () => {
 
     assert.strictEqual(word, undefined);
   });
+}
 
+function registerSpotTests(): void {
   test('spots deleted line points to its start', () => {
     const text = 'keep\nremove me\nkeep too\n';
 
@@ -299,7 +329,9 @@ suite('aligner', () => {
 
     assert.deepStrictEqual(result, [1]);
   });
+}
 
+function registerTargetOffsetTests(): void {
   test('target offset at insert position returns insert start', () => {
     const operations = align('a\nd\n', 'a\nb\nc\nd\n');
 
@@ -317,7 +349,9 @@ suite('aligner', () => {
 
     assert.strictEqual(findTargetOffset(operations, 5), 4);
   });
+}
 
+function registerLineEndingTests(): void {
   test('normalize line endings converts CRLF to LF', () => {
     const text = normalizeLineEndings(
       'package main\r\n\r\nfunc main() {\r\n\tfmt.Pr'
@@ -343,4 +377,4 @@ suite('aligner', () => {
   test('match final newline keeps empty target of deleted file empty', () => {
     assert.strictEqual(matchFinalNewline('', 'todo\n'), '');
   });
-});
+}
