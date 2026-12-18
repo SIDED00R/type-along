@@ -3,8 +3,8 @@ import * as assert from 'node:assert';
 import {align, Operation} from '../aligner';
 import {findCoveredLines, findUntypedRanges} from '../untyped_lines';
 
-const ALWAYS_OPTIONAL = () => true;
-const ONLY_DELETES_OPTIONAL = (operation: Operation) =>
+const isAlwaysOptional = () => true;
+const isOnlyDeleteOptional = (operation: Operation) =>
   operation.kind === 'delete';
 
 suite('untyped_lines', () => {
@@ -44,7 +44,7 @@ function registerOptionalUntypedRangeTests(): void {
     const ranges = findUntypedRanges(
       'a = 0\n',
       align('a = 0\n', 'a = 1\n'),
-      ALWAYS_OPTIONAL
+      isAlwaysOptional
     );
 
     assert.deepStrictEqual(ranges, []);
@@ -54,7 +54,7 @@ function registerOptionalUntypedRangeTests(): void {
     const ranges = findUntypedRanges(
       'a = 0\n',
       align('a = 0\n', 'a = 1\n'),
-      ONLY_DELETES_OPTIONAL
+      isOnlyDeleteOptional
     );
 
     assert.deepStrictEqual(ranges, [[4, 5]]);

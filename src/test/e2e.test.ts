@@ -14,7 +14,7 @@ import * as vscode from 'vscode';
 import type {TypeAlongApi} from '../extension';
 import {Session} from '../session';
 
-const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+const ROOT = vscode.workspace.workspaceFolders![0].uri.fsPath;
 
 const GO_HELLO = `package main
 
@@ -70,17 +70,17 @@ func Div(a, b int) (int, error) {
 `;
 
 function runGit(...gitArguments: string[]): string {
-  return execFileSync('git', gitArguments, {cwd: root, encoding: 'utf8'});
+  return execFileSync('git', gitArguments, {cwd: ROOT, encoding: 'utf8'});
 }
 
 function writeFile(file: string, text: string): void {
-  const fullPath = path.join(root, file);
+  const fullPath = path.join(ROOT, file);
   mkdirSync(path.dirname(fullPath), {recursive: true});
   writeFileSync(fullPath, text);
 }
 
 function readFile(file: string): string {
-  return readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+  return readFileSync(path.join(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function commitAll(message: string): void {
@@ -174,7 +174,7 @@ function registerStartRevertTests(): void {
   test('start restores file deleted by llm to base content', async () => {
     writeFile('start-deleted/old.txt', 'old\n');
     commitAll('start-deleted base');
-    rmSync(path.join(root, 'start-deleted/old.txt'));
+    rmSync(path.join(ROOT, 'start-deleted/old.txt'));
 
     await start();
 
@@ -231,13 +231,13 @@ function registerFillTests(): void {
     writeFile('fill-delete/keep.txt', 'keep\n');
     writeFile('fill-delete/old.txt', 'old\n');
     commitAll('fill-delete base');
-    rmSync(path.join(root, 'fill-delete/old.txt'));
+    rmSync(path.join(ROOT, 'fill-delete/old.txt'));
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'fill'});
 
     assert.strictEqual(
-      existsSync(path.join(root, 'fill-delete/old.txt')),
+      existsSync(path.join(ROOT, 'fill-delete/old.txt')),
       false
     );
   });
@@ -269,7 +269,7 @@ function registerEndTests(): void {
     changeAfterCommit('finish/a.txt', 'a\n', 'a\nA\n');
     const api = await start();
     const document = await vscode.workspace.openTextDocument(
-      path.join(root, 'finish', 'a.txt')
+      path.join(ROOT, 'finish', 'a.txt')
     );
     const edit = new vscode.WorkspaceEdit();
     edit.insert(document.uri, new vscode.Position(1, 0), 'A\n');
@@ -293,7 +293,7 @@ function registerKeptTargetTests(): void {
     writeFile('kept-ref/a.txt', 'x\nB\n');
     const reloaded = new Session();
     try {
-      await reloaded.start(root, false);
+      await reloaded.start(ROOT, false);
 
       assert.strictEqual(
         runGit('rev-parse', 'refs/type-along/target').trim(),
