@@ -13,12 +13,16 @@ export function isWithin(child: string, parent: string): boolean {
   );
 }
 
-/** 정션과 심볼릭 링크를 푼 실제 경로. 없는 경로면 undefined. */
+/** 정션과 심볼릭 링크를 푼 실제 경로. 없거나 권한이 없는 경로처럼 실제 경로를 구하지 못하면 undefined. */
 export function resolveRealPath(folder: string): string | undefined {
   try {
     return realpathSync.native(folder);
-  } catch {
-    return undefined;
+  } catch (error) {
+    // 실제 경로를 구하지 못하는 경로는 적힌 경로로만 다룬다.
+    if ((error as NodeJS.ErrnoException).syscall === 'realpath') {
+      return undefined;
+    }
+    throw error;
   }
 }
 

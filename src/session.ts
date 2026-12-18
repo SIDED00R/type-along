@@ -11,13 +11,14 @@ import {
 } from './aligner';
 import {Alignment} from './alignment';
 import {findCommentRanges} from './comments';
+import {formatErrorMessage} from './error_message';
 import * as git from './git';
 import {LlmChanges} from './llm_changes';
 import {judgePractice} from './practice';
 import * as storage from './storage';
 import {stripByteOrderMark, Targets} from './targets';
 
-export interface FileProgress {
+interface FileProgress {
   done: boolean;
   /**
    * 아직 칠 곳의 수. 주석만 다른 곳은 빼고 세되, 빼고 나서 칠 곳이 없는데 완료가 아니면 함께 센다.
@@ -360,7 +361,8 @@ export class Session implements vscode.Disposable {
       throw new Error(
         `끝내지 않은 따라치기 세션(커밋 ${commit})을 열지 못했어요(${formatErrorMessage(error)}). ` +
           `되살리려면 ${command} restore --source=${commit} -- <경로>, ` +
-          `세션을 버리려면 ${command} update-ref -d ${git.TARGET_REFERENCE} 와 ${command} update-ref -d ${git.BASE_REFERENCE}`
+          `세션을 버리려면 ${command} update-ref -d ${git.TARGET_REFERENCE} 와 ${command} update-ref -d ${git.BASE_REFERENCE}`,
+        {cause: error}
       );
     }
     if (this.active) {
@@ -602,14 +604,14 @@ export class Session implements vscode.Disposable {
     const watcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(repository.root, '**/*')
     );
-    const onFileEvent = (uri: vscode.Uri) => {
+    const handleFileEvent = (uri: vscode.Uri) => {
       if (this.findFile(uri)) {
         this.scheduleProgress();
       }
     };
-    watcher.onDidCreate(onFileEvent);
-    watcher.onDidChange(onFileEvent);
-    watcher.onDidDelete(onFileEvent);
+    watcher.onDidCreate(handleFileEvent);
+    watcher.onDidChange(handleFileEvent);
+    watcher.onDidDelete(handleFileEvent);
     this.active = {repository, base, target, files, targets, changes, watcher};
     this.alignments.clear();
     this.activeChanged.fire(true);
@@ -657,14 +659,14 @@ export class Session implements vscode.Disposable {
   }
 
   private async confirmRevert(files: git.ChangedFile[]): Promise<boolean> {
-    const list = files
+    const fileLines = files
       .map(file => `${LABEL_BY_STATUS[file.status]}  ${file.path}`)
       .join('\n');
     const answer = await vscode.window.showWarningMessage(
       `바뀐 파일 ${files.length}개를 기준점으로 되돌릴까요?`,
       {
         modal: true,
-        detail: `${list}\n\nLLM이 만든 내용은 git에 보관해 두고, 되돌린 파일을 하나씩 따라 칩니다. 새 파일은 빈 파일이 됩니다.`,
+        detail: `${fileLines}\n\nLLM이 만든 내용은 git에 보관해 두고, 되돌린 파일을 하나씩 따라 칩니다. 새 파일은 빈 파일이 됩니다.`,
       },
       '되돌리기'
     );
@@ -764,7 +766,8 @@ async function revertWorkingTree(
     throw new Error(
       `작업 트리를 되돌리다 실패했어요(${formatErrorMessage(error)}). LLM 버전은 커밋 ${commit}에 보관돼 있어요. ` +
         `Type Along: 따라치기 시작을 다시 실행하면 이어서 열고, ` +
-        `되살리려면 ${git.formatCommandPrefix(repository)} restore --source=${commit} -- <경로>`
+        `되살리려면 ${git.formatCommandPrefix(repository)} restore --source=${commit} -- <경로>`,
+      {cause: error}
     );
   }
 }
@@ -796,8 +799,11 @@ async function findChangedRepositories(
       ) {
         continue;
       }
-    } catch {
+    } catch (error) {
       // 확인하지 못한 폴더는 고를 거리에 남긴다.
+      console.warn(
+        `Type Along: ${repository.root} 가 기준점과 다른지 확인하지 못함: ${formatErrorMessage(error)}`
+      );
     }
     changed.push(repository);
   }
@@ -855,8 +861,4 @@ function haveSameFiles(
         file.status === right[index].status && file.path === right[index].path
     )
   );
-}
-
-function formatErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

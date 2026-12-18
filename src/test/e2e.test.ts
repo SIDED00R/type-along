@@ -14,7 +14,7 @@ import * as vscode from 'vscode';
 import type {TypeAlongApi} from '../extension';
 import {Session} from '../session';
 
-const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
+const ROOT = vscode.workspace.workspaceFolders![0].uri.fsPath;
 
 const GO_HELLO = `package main
 
@@ -25,7 +25,7 @@ func main() {
 }
 `;
 
-const CALC_BASE = `package calc
+const CALCULATOR_BASE = `package calc
 
 // Add returns the sum of a and b.
 func Add(a, b int) int {
@@ -43,7 +43,7 @@ func Mul(a, b int) int {
 }
 `;
 
-const CALC_LLM = `package calc
+const CALCULATOR_LLM = `package calc
 
 import "errors"
 
@@ -70,17 +70,17 @@ func Div(a, b int) (int, error) {
 `;
 
 function runGit(...gitArguments: string[]): string {
-  return execFileSync('git', gitArguments, {cwd: root, encoding: 'utf8'});
+  return execFileSync('git', gitArguments, {cwd: ROOT, encoding: 'utf8'});
 }
 
 function writeFile(file: string, text: string): void {
-  const fullPath = path.join(root, file);
+  const fullPath = path.join(ROOT, file);
   mkdirSync(path.dirname(fullPath), {recursive: true});
   writeFileSync(fullPath, text);
 }
 
 function readFile(file: string): string {
-  return readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+  return readFileSync(path.join(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function commitAll(message: string): void {
@@ -147,6 +147,14 @@ suite('Type Along', () => {
     commitAll('cleanup');
   });
 
+  registerStartRevertTests();
+  registerStartGitStateTests();
+  registerFillTests();
+  registerEndTests();
+  registerKeptTargetTests();
+});
+
+function registerStartRevertTests(): void {
   test('start restores modified file to base content', async () => {
     changeAfterCommit('start-restore/a.txt', 'a1\n', 'a1\na2\n');
 
@@ -166,13 +174,15 @@ suite('Type Along', () => {
   test('start restores file deleted by llm to base content', async () => {
     writeFile('start-deleted/old.txt', 'old\n');
     commitAll('start-deleted base');
-    rmSync(path.join(root, 'start-deleted/old.txt'));
+    rmSync(path.join(ROOT, 'start-deleted/old.txt'));
 
     await start();
 
     assert.strictEqual(readFile('start-deleted/old.txt'), 'old\n');
   });
+}
 
+function registerStartGitStateTests(): void {
   test('start keeps llm version in target ref', async () => {
     changeAfterCommit('start-target/a.txt', 'a1\n', 'a1\na2\n');
 
@@ -191,7 +201,9 @@ suite('Type Along', () => {
 
     assert.strictEqual(runGit('diff', '--cached', '--name-only'), '');
   });
+}
 
+function registerFillTests(): void {
   test('end with fill writes llm version into open typed document', async () => {
     writeFile('fill-open/hello.go', GO_HELLO);
     await start();
@@ -207,31 +219,33 @@ suite('Type Along', () => {
   });
 
   test('end with fill without open documents restores llm version', async () => {
-    changeAfterCommit('fill-closed/calc.go', CALC_BASE, CALC_LLM);
+    changeAfterCommit('fill-closed/calc.go', CALCULATOR_BASE, CALCULATOR_LLM);
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'fill'});
 
-    assert.strictEqual(readFile('fill-closed/calc.go'), CALC_LLM);
+    assert.strictEqual(readFile('fill-closed/calc.go'), CALCULATOR_LLM);
   });
 
   test('end with fill deletes file removed by llm when only deletions remain', async () => {
     writeFile('fill-delete/keep.txt', 'keep\n');
     writeFile('fill-delete/old.txt', 'old\n');
     commitAll('fill-delete base');
-    rmSync(path.join(root, 'fill-delete/old.txt'));
+    rmSync(path.join(ROOT, 'fill-delete/old.txt'));
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'fill'});
 
     assert.strictEqual(
-      existsSync(path.join(root, 'fill-delete/old.txt')),
+      existsSync(path.join(ROOT, 'fill-delete/old.txt')),
       false
     );
   });
+}
 
+function registerEndTests(): void {
   test('end with unfinished files deletes target and base refs', async () => {
-    changeAfterCommit('end-refs/calc.go', CALC_BASE, CALC_LLM);
+    changeAfterCommit('end-refs/calc.go', CALCULATOR_BASE, CALCULATOR_LLM);
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
@@ -243,19 +257,19 @@ suite('Type Along', () => {
   });
 
   test('end with keep leaves files as typed', async () => {
-    changeAfterCommit('keep-files/calc.go', CALC_BASE, CALC_LLM);
+    changeAfterCommit('keep-files/calc.go', CALCULATOR_BASE, CALCULATOR_LLM);
     await start();
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
 
-    assert.strictEqual(readFile('keep-files/calc.go'), CALC_BASE);
+    assert.strictEqual(readFile('keep-files/calc.go'), CALCULATOR_BASE);
   });
 
   test('saving fully typed files ends session and deletes both refs', async () => {
     changeAfterCommit('finish/a.txt', 'a\n', 'a\nA\n');
     const api = await start();
     const document = await vscode.workspace.openTextDocument(
-      path.join(root, 'finish', 'a.txt')
+      path.join(ROOT, 'finish', 'a.txt')
     );
     const edit = new vscode.WorkspaceEdit();
     edit.insert(document.uri, new vscode.Position(1, 0), 'A\n');
@@ -269,7 +283,9 @@ suite('Type Along', () => {
       ''
     );
   });
+}
 
+function registerKeptTargetTests(): void {
   test('start with kept target ref leaves it unchanged', async () => {
     changeAfterCommit('kept-ref/a.txt', 'a\nb\n', 'a\nB\n');
     await start();
@@ -277,7 +293,7 @@ suite('Type Along', () => {
     writeFile('kept-ref/a.txt', 'x\nB\n');
     const reloaded = new Session();
     try {
-      await reloaded.start(root, false);
+      await reloaded.start(ROOT, false);
 
       assert.strictEqual(
         runGit('rev-parse', 'refs/type-along/target').trim(),
@@ -287,4 +303,4 @@ suite('Type Along', () => {
       reloaded.dispose();
     }
   });
-});
+}

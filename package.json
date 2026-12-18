@@ -153,7 +153,7 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
+    "vscode:prepublish": "node -e \"require('node:fs').rmSync('out', {recursive: true, force: true})\" && npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
@@ -169,6 +169,7 @@
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.0.0",
     "eslint": "^10.5.0",
+    "eslint-plugin-simple-import-sort": "^14.0.0",
     "mocha": "^12.0.3",
     "prettier": "3.10.2",
     "typescript": "^6.0.3",

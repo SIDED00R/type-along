@@ -103,8 +103,8 @@ export class TargetMarks implements vscode.Disposable {
       file && side.document.uri.query === this.session.targetCommit
         ? this.findLines(file)
         : undefined;
-    const buildRanges = (lineNumbers: number[] = []) =>
-      lineNumbers
+    const buildRanges = (lineNumbers: number[] | undefined) =>
+      (lineNumbers ?? [])
         .filter(line => line < side.document.lineCount)
         .map(line => new vscode.Range(line, 0, line, 0));
     side.setDecorations(this.doneType, buildRanges(lines?.done));

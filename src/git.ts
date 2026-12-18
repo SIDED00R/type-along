@@ -1,7 +1,10 @@
 import {spawn} from 'node:child_process';
-import {promises as fs, realpathSync} from 'node:fs';
+import {existsSync, promises as fs} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+
+import {formatErrorMessage} from './error_message';
+import {resolveRealPath} from './folders';
 
 export const BASE_REFERENCE = 'refs/type-along/base';
 export const TARGET_REFERENCE = 'refs/type-along/target';
@@ -36,15 +39,20 @@ class GitError extends Error {}
 function run(
   repository: Repository,
   gitArguments: string[],
-  options: {input?: string; environment?: NodeJS.ProcessEnv} = {}
+  options?: {input?: string; environment?: NodeJS.ProcessEnv}
 ): Promise<Buffer> {
   const location = repository.gitDirectory
     ? [`--git-dir=${repository.gitDirectory}`, `--work-tree=${repository.root}`]
     : [];
   return new Promise((resolve, reject) => {
     const child = spawn('git', [...location, ...gitArguments], {
-      cwd: repository.root,
-      env: {...process.env, ...options.environment},
+      // 작업 폴더가 지워졌으면 숨은 저장소 폴더에서 띄워 ref 는 다룰 수 있게 한다.
+      // 평소에는 작업 폴더에서 띄운다. 저장 폴더가 작업 폴더 안이면 git 이 경로를 그 하위 폴더 기준으로 읽는다.
+      cwd:
+        repository.gitDirectory && !existsSync(repository.root)
+          ? repository.gitDirectory
+          : repository.root,
+      env: {...process.env, ...options?.environment},
       windowsHide: true,
     });
     const output: Buffer[] = [];
@@ -60,14 +68,14 @@ function run(
         reject(new GitError(`git ${gitArguments[0]} 실패: ${message}`));
       }
     });
-    child.stdin.end(options.input ?? '');
+    child.stdin.end(options?.input ?? '');
   });
 }
 
 export async function runText(
   repository: Repository,
   gitArguments: string[],
-  options: {input?: string; environment?: NodeJS.ProcessEnv} = {}
+  options?: {input?: string; environment?: NodeJS.ProcessEnv}
 ): Promise<string> {
   return (await run(repository, gitArguments, options)).toString('utf8');
 }
@@ -96,19 +104,27 @@ export async function findRepositoryRoot(
       folder,
       (await runText({root: folder}, ['rev-parse', '--show-cdup'])).trim()
     );
-  } catch {
-    return undefined;
+  } catch (error) {
+    // git 저장소 밖이면 rev-parse 가 실패한다.
+    if (error instanceof GitError) {
+      return undefined;
+    }
+    // git 이 설치되지 않았거나 폴더가 없으면 git 을 띄우지 못한다. 저장소가 없는 것으로 본다.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      console.warn(
+        `Type Along: ${folder} 에서 git 을 실행하지 못해 저장소가 없는 것으로 봄: ${formatErrorMessage(error)}`
+      );
+      return undefined;
+    }
+    throw error;
   }
-  try {
-    return isSamePath(
-      realpathSync.native(candidate),
-      realpathSync.native(topLevel)
-    )
-      ? candidate
-      : topLevel;
-  } catch {
-    return topLevel;
-  }
+  const realCandidate = resolveRealPath(candidate);
+  const realTopLevel = resolveRealPath(topLevel);
+  return realCandidate !== undefined &&
+    realTopLevel !== undefined &&
+    isSamePath(realCandidate, realTopLevel)
+    ? candidate
+    : topLevel;
 }
 
 function isSamePath(left: string, right: string): boolean {
@@ -132,8 +148,19 @@ export async function resolveCommit(
         ])
       ).trim() || undefined
     );
-  } catch {
-    return undefined;
+  } catch (error) {
+    // ref 가 없으면 rev-parse 가 실패한다.
+    if (error instanceof GitError) {
+      return undefined;
+    }
+    // 작업 폴더가 지워졌으면 git 을 띄우지 못한다. 그 ref 는 없는 것으로 본다.
+    if (!existsSync(repository.root)) {
+      console.warn(
+        `Type Along: ${repository.root} 가 없어 ${reference} 를 읽지 못함: ${formatErrorMessage(error)}`
+      );
+      return undefined;
+    }
+    throw error;
   }
 }
 

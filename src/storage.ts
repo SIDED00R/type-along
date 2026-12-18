@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto';
-import {existsSync, promises as fs} from 'node:fs';
+import {Dirent, existsSync, promises as fs} from 'node:fs';
 import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import {formatErrorMessage} from './error_message';
 import {isSameFolder, isTooBroad, isWithin, resolveRealPath} from './folders';
 import * as git from './git';
 
@@ -212,32 +213,56 @@ export async function refreshExcludes(
 export async function listStoredRepositories(
   store: string
 ): Promise<StoredRepository[]> {
-  let children: string[];
+  let children: Dirent[];
   try {
-    children = (await fs.readdir(store, {withFileTypes: true}))
-      .filter(child => child.isDirectory() && ENTRY_NAME.test(child.name))
-      .map(child => path.join(store, child.name));
-  } catch {
-    return [];
+    children = await fs.readdir(store, {withFileTypes: true});
+  } catch (error) {
+    // 저장 폴더를 아직 만들지 않았으면 기록도 없다.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return [];
+    }
+    // 파일이거나 권한이 없거나 닿지 않는 저장 폴더도 기록이 없는 것으로 본다.
+    if ((error as NodeJS.ErrnoException).syscall === 'scandir') {
+      console.warn(
+        `Type Along: 저장 폴더 ${store} 를 읽지 못해 기록이 없는 것으로 봄: ${formatErrorMessage(error)}`
+      );
+      return [];
+    }
+    throw error;
   }
+  const gitDirectories = children
+    .filter(child => child.isDirectory() && ENTRY_NAME.test(child.name))
+    .map(child => path.join(store, child.name));
   const found: StoredRepository[] = [];
-  for (const gitDirectory of children) {
-    try {
-      const root = (
-        await git.runText({root: store, gitDirectory}, [
-          'config',
-          '--get',
-          WORK_TREE_KEY,
-        ])
-      ).trim();
-      if (root) {
-        found.push({gitDirectory, root});
-      }
-    } catch {
-      // 작업 폴더 설정을 읽지 못한 폴더는 건너뛴다.
+  for (const gitDirectory of gitDirectories) {
+    const root = await readWorkTree(store, gitDirectory);
+    if (root) {
+      found.push({gitDirectory, root});
     }
   }
   return found;
+}
+
+/** 숨은 저장소 설정에 적힌 작업 폴더. 읽지 못하면 경고를 남기고 undefined 를 돌려준다. */
+async function readWorkTree(
+  store: string,
+  gitDirectory: string
+): Promise<string | undefined> {
+  try {
+    return (
+      await git.runText({root: store, gitDirectory}, [
+        'config',
+        '--get',
+        WORK_TREE_KEY,
+      ])
+    ).trim();
+  } catch (error) {
+    // 작업 폴더 설정을 읽지 못한 폴더는 건너뛰고 나머지 기록은 쓴다.
+    console.warn(
+      `Type Along: ${gitDirectory} 의 작업 폴더 설정을 읽지 못해 건너뜀: ${formatErrorMessage(error)}`
+    );
+    return undefined;
+  }
 }
 
 export async function pickFolder(

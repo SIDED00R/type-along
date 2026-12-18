@@ -15,17 +15,17 @@ import * as vscode from 'vscode';
 
 import type {TypeAlongApi} from '../extension';
 
-const workspace = vscode.workspace.workspaceFolders![0].uri.fsPath;
-const stores = path.resolve(workspace, '..', 'storage-stores');
+const WORKSPACE = vscode.workspace.workspaceFolders![0].uri.fsPath;
+const STORES = path.resolve(WORKSPACE, '..', 'storage-stores');
 
 function writeFile(file: string, text: string): void {
-  const fullPath = path.join(workspace, file);
+  const fullPath = path.join(WORKSPACE, file);
   mkdirSync(path.dirname(fullPath), {recursive: true});
   writeFileSync(fullPath, text);
 }
 
 function readFile(file: string): string {
-  return readFileSync(path.join(workspace, file), 'utf8').replace(
+  return readFileSync(path.join(WORKSPACE, file), 'utf8').replace(
     /\r\n/g,
     '\n'
   );
@@ -38,7 +38,7 @@ function runGit(gitDirectory: string, ...gitArguments: string[]): string {
 }
 
 async function useStorage(name: string): Promise<string> {
-  const folder = path.join(stores, name);
+  const folder = path.join(STORES, name);
   await useStorageFolder(folder);
   return folder;
 }
@@ -76,6 +76,14 @@ async function waitUntil(condition: () => boolean): Promise<void> {
   }
 }
 
+/** condition 이 참이 될 때까지 빠른 선택 창을 닫는다. 20초 기다린다. */
+async function closeQuickOpenUntil(condition: () => boolean): Promise<void> {
+  for (let wait = 0; wait < 200 && !condition(); wait++) {
+    await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+    await sleep(100);
+  }
+}
+
 async function activateExtension(): Promise<TypeAlongApi> {
   const extension = vscode.extensions.getExtension<TypeAlongApi>(
     'sided00r.type-along'
@@ -93,7 +101,7 @@ async function endSessionIfActive(): Promise<void> {
 
 async function setBase(project: string): Promise<void> {
   await vscode.commands.executeCommand('typeAlong.setBase', {
-    folder: path.join(workspace, project),
+    folder: path.join(WORKSPACE, project),
   });
 }
 
@@ -116,7 +124,7 @@ async function typeIntoSecondLine(
   text: string
 ): Promise<vscode.TextDocument> {
   const document = await vscode.workspace.openTextDocument(
-    path.join(workspace, file)
+    path.join(WORKSPACE, file)
   );
   const edit = new vscode.WorkspaceEdit();
   edit.insert(document.uri, new vscode.Position(1, 0), text);
@@ -133,7 +141,7 @@ suite('Type Along storage folder', () => {
     assert.throws(
       () =>
         execFileSync('git', ['rev-parse', '--show-toplevel'], {
-          cwd: workspace,
+          cwd: WORKSPACE,
           stdio: 'pipe',
         }),
       '작업 폴더가 git 저장소 안에 있으면 저장 폴더 방식을 시험할 수 없음'
@@ -146,9 +154,28 @@ suite('Type Along storage folder', () => {
     await vscode.commands.executeCommand('workbench.action.files.saveAll');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     // 실측: git 객체 파일은 읽기 전용이라 확장 호스트 Node 의 rmSync 로는 지우지 못한다.
-    await rm(stores, {recursive: true, force: true});
+    await rm(STORES, {recursive: true, force: true});
   });
 
+  registerStartUntouchedFileTests();
+  registerNoGitFolderTests();
+  registerStorageMoveTests();
+  registerStorageInsideFolderTests();
+  registerPartialSaveTests();
+  registerNextBaseTests();
+  registerFinishDeletedFileTests();
+  registerFinishOnlyDeletedFileTests();
+  registerEndTests();
+  registerStorageChangeRefusalTests();
+  registerStorageChangeRollbackTests();
+  registerStorageLocationTests();
+  registerRepositoryPickTests();
+  registerStorageChangeDuringStartTests();
+  registerJunctionStorageTests();
+  registerDeletedWorkFolderTests();
+});
+
+function registerStartUntouchedFileTests(): void {
   test('start with hidden storage leaves files outside chosen folder untouched', async () => {
     await useStorage('first');
     writeFile('outside-chosen/a.txt', 'base\n');
@@ -174,7 +201,9 @@ suite('Type Along storage folder', () => {
 
     assert.strictEqual(readFile('excluded/node_modules/lib.js'), 'lib2\n');
   });
+}
 
+function registerNoGitFolderTests(): void {
   test('set base and start with hidden storage create no git folder in work folders', async () => {
     await useStorage('first');
     writeFile('no-git/a.txt', 'base\n');
@@ -184,16 +213,18 @@ suite('Type Along storage folder', () => {
     await start();
 
     assert.strictEqual(
-      existsSync(path.join(workspace, 'no-git', '.git')),
+      existsSync(path.join(WORKSPACE, 'no-git', '.git')),
       false
     );
-    assert.strictEqual(existsSync(path.join(workspace, '.git')), false);
+    assert.strictEqual(existsSync(path.join(WORKSPACE, '.git')), false);
   });
+}
 
+function registerStorageMoveTests(): void {
   test('change storage moves records out of old folder into new folder', async () => {
     const first = await useStorage('first');
     await recordProject('moving');
-    const second = path.join(stores, 'second');
+    const second = path.join(STORES, 'second');
 
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
       folder: second,
@@ -207,7 +238,7 @@ suite('Type Along storage folder', () => {
     await useStorage('first');
     await recordProject('moved-start');
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
-      folder: path.join(stores, 'second'),
+      folder: path.join(STORES, 'second'),
     });
     writeFile('moved-start/a.txt', 'LLM\n');
 
@@ -215,9 +246,11 @@ suite('Type Along storage folder', () => {
 
     assert.strictEqual(readFile('moved-start/a.txt'), 'base\n');
   });
+}
 
+function registerStorageInsideFolderTests(): void {
   test('set base with storage inside chosen folder keeps storage out of changed files', async () => {
-    const inner = path.join(workspace, 'inner', '.type-along');
+    const inner = path.join(WORKSPACE, 'inner', '.type-along');
     await useStorageFolder(inner);
     try {
       await recordProject('inner');
@@ -231,7 +264,9 @@ suite('Type Along storage folder', () => {
       await rm(inner, {recursive: true, force: true});
     }
   });
+}
 
+function registerPartialSaveTests(): void {
   test('saving only some fully typed files keeps hidden storage session open', async () => {
     await useStorage('first');
     writeFile('partly-saved/a.txt', 'a\n');
@@ -248,7 +283,9 @@ suite('Type Along storage folder', () => {
 
     assert.strictEqual(api.session.isActive, true);
   });
+}
 
+function registerNextBaseTests(): void {
   test('saving all fully typed files records them as next base', async () => {
     const store = await useStorage('first');
     writeFile('next-base/a.txt', 'a\n');
@@ -287,7 +324,9 @@ suite('Type Along storage folder', () => {
       'b\n'
     );
   });
+}
 
+function registerFinishDeletedFileTests(): void {
   test('finish leaves files deleted by llm out of next base', async () => {
     const store = await useStorage('first');
     writeFile('removed/a.txt', 'a\n');
@@ -295,10 +334,10 @@ suite('Type Along storage folder', () => {
     await setBase('removed');
     const [entry] = listEntries(store, 'removed');
     writeFile('removed/a.txt', 'a\nA\n');
-    await rm(path.join(workspace, 'removed', 'd.txt'));
+    await rm(path.join(WORKSPACE, 'removed', 'd.txt'));
     const api = await start();
     const edit = new vscode.WorkspaceEdit();
-    edit.deleteFile(vscode.Uri.file(path.join(workspace, 'removed', 'd.txt')));
+    edit.deleteFile(vscode.Uri.file(path.join(WORKSPACE, 'removed', 'd.txt')));
     await vscode.workspace.applyEdit(edit);
     const document = await typeIntoSecondLine('removed/a.txt', 'A\n');
 
@@ -310,19 +349,21 @@ suite('Type Along storage folder', () => {
       'a.txt\n'
     );
   });
+}
 
+function registerFinishOnlyDeletedFileTests(): void {
   test('finish with only deleted files keeps unlisted changes out of next base', async () => {
     const store = await useStorage('first');
     writeFile('only-removed/b.txt', 'b\n');
     writeFile('only-removed/d.txt', 'd\n');
     await setBase('only-removed');
     const [entry] = listEntries(store, 'only-removed');
-    await rm(path.join(workspace, 'only-removed', 'd.txt'));
+    await rm(path.join(WORKSPACE, 'only-removed', 'd.txt'));
     const api = await start();
     writeFile('only-removed/b.txt', 'b\nB\n');
     const edit = new vscode.WorkspaceEdit();
     edit.deleteFile(
-      vscode.Uri.file(path.join(workspace, 'only-removed', 'd.txt'))
+      vscode.Uri.file(path.join(WORKSPACE, 'only-removed', 'd.txt'))
     );
 
     await vscode.workspace.applyEdit(edit);
@@ -337,7 +378,9 @@ suite('Type Along storage folder', () => {
       'b\n'
     );
   });
+}
 
+function registerEndTests(): void {
   test('end with all files typed but unsaved records saved content as next base', async () => {
     const store = await useStorage('first');
     writeFile('stopped/a.txt', 'a\n');
@@ -363,7 +406,7 @@ suite('Type Along storage folder', () => {
     writeFile('filled/a.txt', 'a\nA\n');
     await start();
     await vscode.workspace.openTextDocument(
-      path.join(workspace, 'filled', 'a.txt')
+      path.join(WORKSPACE, 'filled', 'a.txt')
     );
 
     await vscode.commands.executeCommand('typeAlong.end', {choice: 'fill'});
@@ -374,18 +417,20 @@ suite('Type Along storage folder', () => {
       ''
     );
   });
+}
 
+function registerStorageChangeRefusalTests(): void {
   test('change storage to recorded folder leaves records in place', async () => {
     const first = await useStorage('first');
     await recordProject('self');
 
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
-      folder: path.join(workspace, 'self'),
+      folder: path.join(WORKSPACE, 'self'),
     });
 
     assert.strictEqual(listEntries(first, 'self').length, 1);
     assert.strictEqual(
-      listEntries(path.join(workspace, 'self'), 'self').length,
+      listEntries(path.join(WORKSPACE, 'self'), 'self').length,
       0
     );
   });
@@ -398,13 +443,15 @@ suite('Type Along storage folder', () => {
     runGit(entry, 'update-ref', 'refs/type-along/target', base);
 
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
-      folder: path.join(stores, 'second'),
+      folder: path.join(STORES, 'second'),
     });
 
     assert.strictEqual(listEntries(first, 'other-window').length, 1);
-    assert.strictEqual(existsSync(path.join(stores, 'second')), false);
+    assert.strictEqual(existsSync(path.join(STORES, 'second')), false);
   });
+}
 
+function registerStorageChangeRollbackTests(): void {
   test('change storage failing midway moves earlier records back and keeps setting', async () => {
     const first = await useStorage('first');
     await recordProject('roll-a');
@@ -415,7 +462,7 @@ suite('Type Along storage folder', () => {
     try {
       await sleep(300);
       await vscode.commands.executeCommand('typeAlong.changeStorage', {
-        folder: path.join(stores, 'second'),
+        folder: path.join(STORES, 'second'),
       });
     } finally {
       holder.stdin.end();
@@ -424,14 +471,16 @@ suite('Type Along storage folder', () => {
 
     assert.strictEqual(listEntries(first, 'roll-a').length, 1);
     assert.deepStrictEqual(
-      listEntries(path.join(stores, 'second'), 'roll-a'),
+      listEntries(path.join(STORES, 'second'), 'roll-a'),
       []
     );
     assert.strictEqual(readStorageSetting(), first);
   });
+}
 
+function registerStorageLocationTests(): void {
   test('set base with storage inside git repository creates no records and removes created folder', async () => {
-    const repository = path.join(workspace, 'some-repo');
+    const repository = path.join(WORKSPACE, 'some-repo');
     mkdirSync(repository, {recursive: true});
     execFileSync('git', ['init', '-q', repository]);
     const inside = path.join(repository, '.type-along');
@@ -451,7 +500,7 @@ suite('Type Along storage folder', () => {
     await useStorage('first');
     await recordProject('move-in');
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
-      folder: path.join(workspace, 'move-in', '.store'),
+      folder: path.join(WORKSPACE, 'move-in', '.store'),
     });
     writeFile('move-in/a.txt', 'LLM\n');
 
@@ -459,7 +508,9 @@ suite('Type Along storage folder', () => {
 
     assert.deepStrictEqual(describeFiles(api), ['M a.txt']);
   });
+}
 
+function registerRepositoryPickTests(): void {
   test('start with several changed hidden repositories reverts only picked folder', async () => {
     await useStorage('first');
     await recordProject('pick-a');
@@ -469,7 +520,7 @@ suite('Type Along storage folder', () => {
     const starting = vscode.commands.executeCommand('typeAlong.start', {
       confirm: false,
     });
-    await sleep(2000);
+    await sleep(5000);
     await vscode.commands.executeCommand(
       'workbench.action.quickOpenSelectNext'
     );
@@ -482,30 +533,41 @@ suite('Type Along storage folder', () => {
     assert.strictEqual(readFile('pick-b/a.txt'), 'base\n');
     assert.strictEqual(readFile('pick-a/a.txt'), 'LLM\n');
   });
+}
 
+function registerStorageChangeDuringStartTests(): void {
   test('change storage while start is in progress leaves records in place', async () => {
     await useStorage('first');
     await recordProject('busy-a');
     writeFile('busy-a/a.txt', 'LLM\n');
     await recordProject('busy-b');
     writeFile('busy-b/a.txt', 'LLM\n');
-    const starting = vscode.commands.executeCommand('typeAlong.start', {
-      confirm: false,
+    const {session} = await activateExtension();
+    let settled = false;
+    const starting = Promise.resolve(
+      vscode.commands.executeCommand('typeAlong.start', {confirm: false})
+    ).finally(() => {
+      settled = true;
     });
-    await sleep(1000);
+    await waitUntil(() => session.isWorking);
+    assert.ok(session.isWorking, '따라치기 시작이 진행 중이 아님');
 
     await vscode.commands.executeCommand('typeAlong.changeStorage', {
-      folder: path.join(stores, 'second'),
+      folder: path.join(STORES, 'second'),
     });
 
-    assert.strictEqual(existsSync(path.join(stores, 'second')), false);
-    await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+    assert.strictEqual(existsSync(path.join(STORES, 'second')), false);
+    // 저장소를 고르는 선택 창은 시작이 숨은 저장소들을 살핀 뒤에 열려 언제 열릴지 알 수 없다.
+    await closeQuickOpenUntil(() => settled);
+    assert.ok(settled, '따라치기 시작이 끝나지 않음');
     await starting;
   });
+}
 
+function registerJunctionStorageTests(): void {
   test('start with storage inside real path of junction folder keeps storage out of changed files', async () => {
-    const real = path.join(workspace, 'real-proj');
-    const alias = path.join(workspace, 'alias-proj');
+    const real = path.join(WORKSPACE, 'real-proj');
+    const alias = path.join(WORKSPACE, 'alias-proj');
     mkdirSync(real, {recursive: true});
     symlinkSync(real, alias, 'junction');
     const inner = path.join(real, '.store');
@@ -524,4 +586,22 @@ suite('Type Along storage folder', () => {
       await rm(real, {recursive: true, force: true});
     }
   });
-});
+}
+
+function registerDeletedWorkFolderTests(): void {
+  test('end after work folder is deleted removes session refs', async () => {
+    const store = await useStorage('first');
+    await recordProject('vanished');
+    const [entry] = listEntries(store, 'vanished');
+    writeFile('vanished/a.txt', 'LLM\n');
+    await start();
+    await rm(path.join(WORKSPACE, 'vanished'), {recursive: true, force: true});
+
+    await vscode.commands.executeCommand('typeAlong.end', {choice: 'keep'});
+
+    assert.strictEqual(
+      runGit(entry, 'for-each-ref', '--format=%(refname)', 'refs/type-along/'),
+      ''
+    );
+  });
+}

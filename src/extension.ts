@@ -1,9 +1,12 @@
+import {inspect} from 'node:util';
+
 import * as vscode from 'vscode';
 
 import {AutoFinish} from './auto_finish';
 import {changeStorageFolder} from './change_storage';
 import {ChangedFilesView} from './changed_files_view';
 import {RedDecorations} from './decorations';
+import {formatErrorMessage} from './error_message';
 import {GhostProvider} from './ghost_provider';
 import {goToNextSpot, openFile} from './navigation';
 import {NewlineHint} from './newline_hint';
@@ -13,7 +16,7 @@ import {RemainingStatus} from './remaining_status';
 import {EndChoice, Session} from './session';
 import {SpotMarks} from './spot_marks';
 import {TargetMarks} from './target_marks';
-import {TargetSync} from './target_sync';
+import {TargetSynchronizer} from './target_synchronizer';
 import {TargetView} from './target_view';
 
 /** 통합 테스트가 확장 내부 상태를 읽는 통로. */
@@ -38,7 +41,7 @@ export function activate(context: vscode.ExtensionContext): TypeAlongApi {
     spotMarks,
     targetMarks,
     status,
-    new TargetSync(session),
+    new TargetSynchronizer(session),
     new NewlineHint(session),
     new AutoFinish(session, report),
     vscode.window.createTreeView('typeAlong.files', {treeDataProvider: view}),
@@ -113,9 +116,9 @@ async function report(task: Promise<void>): Promise<void> {
   try {
     await task;
   } catch (error) {
-    vscode.window.showErrorMessage(
-      `Type Along: ${error instanceof Error ? error.message : String(error)}`
-    );
+    // 실측: 확장 호스트 콘솔은 Error 의 stack 만 넘겨 cause 가 빠진다.
+    console.error(`Type Along: ${inspect(error)}`);
+    vscode.window.showErrorMessage(`Type Along: ${formatErrorMessage(error)}`);
   }
 }
 
