@@ -119,9 +119,5 @@ async function areCopilotSuggestionsOn(): Promise<boolean> {
   ) {
     return false;
   }
-  try {
-    return (await vscode.authentication.getAccounts('github')).length > 0;
-  } catch {
-    return false;
-  }
+  return (await vscode.authentication.getAccounts('github')).length > 0;
 }
