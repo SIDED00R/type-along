@@ -11,6 +11,12 @@ export const TARGET_REFERENCE = 'refs/type-along/target';
 
 export type ChangeStatus = 'A' | 'M' | 'D';
 
+export const LABEL_BY_STATUS: Record<ChangeStatus, string> = {
+  A: '추가',
+  M: '수정',
+  D: '삭제',
+};
+
 export interface ChangedFile {
   status: ChangeStatus;
   path: string;
