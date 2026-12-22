@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import {Session} from './session';
+import {Session} from '../session/session';
 
 /** 활성 편집기가 따라칠 파일이면 상태 표시줄에 그 파일의 남은 곳 수를 보여 주고, 누르면 다음 칠 곳으로 간다. */
 export class RemainingStatus implements vscode.Disposable {

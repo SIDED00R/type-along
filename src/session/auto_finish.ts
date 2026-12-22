@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import {isWithin} from './folders';
+import {isWithin} from '../repository/folders';
 import {Session} from './session';
 
 /**

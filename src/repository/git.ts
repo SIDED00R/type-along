@@ -3,13 +3,19 @@ import {existsSync, promises as fs} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {formatErrorMessage} from './error_message';
+import {formatErrorMessage} from '../error_message';
 import {resolveRealPath} from './folders';
 
 export const BASE_REFERENCE = 'refs/type-along/base';
 export const TARGET_REFERENCE = 'refs/type-along/target';
 
 export type ChangeStatus = 'A' | 'M' | 'D';
+
+export const LABEL_BY_STATUS: Record<ChangeStatus, string> = {
+  A: '추가',
+  M: '수정',
+  D: '삭제',
+};
 
 export interface ChangedFile {
   status: ChangeStatus;

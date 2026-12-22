@@ -3,7 +3,7 @@ import {mkdirSync, mkdtempSync, rmSync, symlinkSync} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import {isSameFolder, isTooBroad, isWithin} from '../folders';
+import {isSameFolder, isTooBroad, isWithin} from '../repository/folders';
 
 const HOME = path.resolve('/users/me');
 

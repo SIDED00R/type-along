@@ -2,9 +2,10 @@ import {existsSync} from 'node:fs';
 
 import * as vscode from 'vscode';
 
-import {findNextSpot, findPosition} from './aligner';
-import {judgePractice} from './practice';
-import {Session} from './session';
+import {Session} from '../session/session';
+import {judgePractice} from '../text_diff/practice';
+import {findNextSpot} from '../text_diff/spots';
+import {findPosition} from '../text_diff/text_position';
 import {readPracticePath} from './target_view';
 
 /**

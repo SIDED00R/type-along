@@ -1,14 +1,17 @@
-import {findSpots, listDeleteRanges, Operation, OptionalEdit} from './aligner';
-import type {Alignment} from './alignment';
+import {Operation} from './aligner';
 import {
   buildCommentOnlyEdit,
   findCommentZones,
   isSameCode,
   subtractComments,
 } from './skip_comments';
-import {findUntypedRanges} from './untyped_lines';
-
-type Range = [number, number];
+import {
+  findSpots,
+  findUntypedRanges,
+  listDeleteRanges,
+  OptionalEdit,
+} from './spots';
+import {Range} from './text_position';
 
 /** 한 파일을 따라 치는 상태. */
 export interface Practice {
@@ -21,14 +24,14 @@ export interface Practice {
   pending: Range[];
 }
 
-type PracticeInput = Pick<
-  Alignment,
-  | 'documentText'
-  | 'target'
-  | 'operations'
-  | 'documentComments'
-  | 'targetComments'
->;
+/** session 폴더를 import 하지 않도록 Alignment 에서 쓰는 필드만 적는다. */
+interface PracticeInput {
+  documentText: string;
+  target: string;
+  operations: Operation[];
+  documentComments: Range[];
+  targetComments: Range[];
+}
 
 const practiceByInput = new WeakMap<PracticeInput, Practice>();
 

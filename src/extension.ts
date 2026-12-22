@@ -2,22 +2,21 @@ import {inspect} from 'node:util';
 
 import * as vscode from 'vscode';
 
-import {AutoFinish} from './auto_finish';
-import {changeStorageFolder} from './change_storage';
-import {ChangedFilesView} from './changed_files_view';
-import {RedDecorations} from './decorations';
+import {ChangedFilesView} from './editor/changed_files_view';
+import {GhostProvider, NewlineHint} from './editor/ghost_provider';
+import {goToNextSpot, openFile} from './editor/navigation';
+import {NextWordCompletion} from './editor/next_word_completion';
+import {PracticeMode} from './editor/practice_mode';
+import {RedDecorations} from './editor/red_decorations';
+import {RemainingStatus} from './editor/remaining_status';
+import {SpotMarks} from './editor/spot_marks';
+import {TargetMarks} from './editor/target_marks';
+import {TargetSynchronizer} from './editor/target_synchronizer';
+import {TargetView} from './editor/target_view';
 import {formatErrorMessage} from './error_message';
-import {GhostProvider} from './ghost_provider';
-import {goToNextSpot, openFile} from './navigation';
-import {NewlineHint} from './newline_hint';
-import {NextWordCompletion} from './next_word_completion';
-import {PracticeMode} from './practice_mode';
-import {RemainingStatus} from './remaining_status';
-import {EndChoice, Session} from './session';
-import {SpotMarks} from './spot_marks';
-import {TargetMarks} from './target_marks';
-import {TargetSynchronizer} from './target_synchronizer';
-import {TargetView} from './target_view';
+import {changeStorageFolder} from './repository/change_storage';
+import {AutoFinish} from './session/auto_finish';
+import {EndChoice, Session} from './session/session';
 
 /** 통합 테스트가 확장 내부 상태를 읽는 통로. */
 export interface TypeAlongApi {

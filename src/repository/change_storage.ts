@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import {formatErrorMessage} from './error_message';
+import {formatErrorMessage} from '../error_message';
 import * as git from './git';
 import {
   findStorageProblem,

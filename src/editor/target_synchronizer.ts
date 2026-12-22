@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 
-import {findOffset, findPosition, findTargetOffset} from './aligner';
-import {Session} from './session';
+import {Session} from '../session/session';
+import {findTargetOffset} from '../text_diff/aligner';
+import {findOffset, findPosition} from '../text_diff/text_position';
 import {findTargetEditor} from './target_view';
 
 /**
