@@ -452,7 +452,7 @@ export class Session implements vscode.Disposable {
     return !dirty && this.files.every(file => this.measureProgress(file).done);
   }
 
-  /** 열린 문서가 있으면 그 내용으로, 없으면 디스크 파일로 계산한 diff. 세션이 없으면 undefined. */
+  /** 세션 파일과 정답의 diff(Alignments.alignFile). 세션이 없으면 undefined. */
   alignFile(file: git.ChangedFile): Alignment | undefined {
     return this.active?.alignments.alignFile(file, this.buildUri(file));
   }

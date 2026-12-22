@@ -46,11 +46,7 @@ export function matchFinalNewline(
 
 /**
  * 문서와 정답의 diff 를 문서 좌표로 만든다.
- * 줄 단위 diff 로 바뀐 덩어리를 찾고, 덩어리 안에서는 줄끼리 짝지어 글자 diff 를 한다.
- * 지운 줄과 넣은 줄의 수가 같으면 순서대로, 다르면 유사도로 짝짓는다(pairBySimilarity).
- * cursor 를 주면 커서 줄에서 커서 뒤에 있는 같은 글자(자동으로 닫힌 괄호 같은)를 빨강으로 합치지 않는다.
- * 커서 뒤가 자동으로 닫힌 글자뿐이면 커서 자리에서 줄을 나눠 본 diff 도 계산해 빨강이 적은 쪽을 쓴다.
- * { 를 쳐서 닫힌 } 가 아래쪽 줄의 } 와 맞춰지는 경우다.
+ * @param cursor 커서의 문서 위치. 주면 커서 줄에서 커서 뒤에 자동으로 닫힌 글자 중 정답과 맞는 것을 빨강으로 합치지 않는다.
  */
 export function align(
   documentText: string,
@@ -58,6 +54,8 @@ export function align(
   cursor?: number
 ): Operation[] {
   const operations = alignLines(documentText, target, cursor);
+  // 커서 뒤 줄 끝까지 자동으로 닫힌 글자뿐이면 커서 자리에서 줄을 나눈 diff 도 계산해 빨강이 적은 쪽을 쓴다.
+  // { 를 쳐서 닫힌 } 가 아래쪽 줄의 } 와 맞는 경우다.
   const split =
     cursor === undefined ? undefined : splitBeforeClosers(documentText, cursor);
   if (!split || cursor === undefined) {

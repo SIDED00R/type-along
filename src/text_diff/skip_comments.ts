@@ -56,7 +56,6 @@ export function findCommentZones(text: string, comments: Range[]): Range[] {
  * 칠 곳으로 세지 않을 조각인지 가리는 함수.
  * delete 는 전부 문서 주석 구역 안이고, 그 자리의 정답 위치가 정답 주석 구역 안이거나 겹친 문서 주석을 통째로 지울 때다.
  * insert 는 전부 정답 주석 구역 안이고, 넣을 문서 위치가 문서 주석 구역 안이거나 겹친 정답 주석을 통째로 넣을 때다.
- * 줄바꿈으로 끝나지 않는 구역은 끝 위치도 구역 안으로 본다.
  */
 export function buildCommentOnlyEdit(
   documentText: string,
@@ -107,6 +106,7 @@ function isInside(range: Range, zones: Range[]): boolean {
   return subtractComments([range], zones).length === 0;
 }
 
+/** position 이 어느 구역 안인지. 줄바꿈으로 끝나지 않는 구역은 끝 위치도 안으로 본다. */
 function isAtZone(text: string, zones: Range[], position: number): boolean {
   return zones.some(
     ([start, end]) =>

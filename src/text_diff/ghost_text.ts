@@ -10,11 +10,8 @@ const WORD_CHARACTER = /[\p{L}\p{N}_$]/u;
 const LEADING_WORD = /^[\p{L}\p{N}_$]*/u;
 
 /**
- * 커서 자리에 보여 줄 회색 글자.
- * 커서가 insert 조각을 넣을 수 있는 자리에 있으면 그 조각을 돌려준다. 넣을 수 있는 자리는 insert 의 at,
- * 바로 앞 delete 의 시작, 그리고 같은 글자가 이어져 insert 를 밀어도 결과가 같은 자리다.
- * 커서 뒤 같은 줄에 맞는 글자가 있고 바로 다음이 insert 면, 그 글자까지 덮어 이어지는 조각을 돌려준다.
- * 회색 글자는 커서 줄의 나머지와 그 뒤 requestedLines 줄까지다. 음수나 숫자가 아닌 값은 0줄로 본다.
+ * 커서 자리에 보여 줄 회색 글자. 없으면 undefined.
+ * @param requestedLines 커서 줄의 나머지 뒤로 더 보여 줄 줄 수. 음수나 숫자가 아닌 값은 0줄로 본다.
  */
 export function findGhost(
   documentText: string,
@@ -33,6 +30,7 @@ export function findGhost(
       return {text: clipLines(text, extraLines), replaceEnd: cursor};
     }
   }
+  // 커서 뒤 같은 줄에 정답과 맞는 글자가 있고 바로 다음이 insert 면 그 글자까지 덮는다.
   const containing = operations.findIndex(
     operation =>
       operation.kind === 'equal' &&
@@ -95,7 +93,10 @@ export function findNextWord(
   };
 }
 
-/** anchored 는 insert 를 제자리(at 또는 바로 앞 delete 의 시작)에서 쓴다는 뜻이다. */
+/**
+ * cursor 가 index 의 insert 를 넣을 수 있는 자리면 거기에 넣을 글자, 아니면 undefined.
+ * 제자리(at 또는 바로 앞 delete 의 시작)면 anchored 가 참이고, 같은 글자가 이어져 insert 를 밀어도 결과가 같은 자리면 거짓이다.
+ */
 function findInsertionText(
   documentText: string,
   operations: Operation[],
