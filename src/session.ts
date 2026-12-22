@@ -1,23 +1,15 @@
-import {existsSync, promises as fs, readFileSync} from 'node:fs';
+import {existsSync, promises as fs} from 'node:fs';
 import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import {
-  align,
-  matchFinalNewline,
-  normalizeLineEndings,
-  stripByteOrderMark,
-} from './aligner';
-import {Alignment} from './alignment';
-import {findCommentRanges} from './comments';
+import {Alignment, Alignments, findOpenDocument} from './alignment';
 import {formatErrorMessage} from './error_message';
 import * as git from './git';
 import {LlmChanges} from './llm_changes';
 import {judgePractice} from './practice';
 import * as storage from './storage';
 import {Targets} from './targets';
-import {findOffset} from './text_position';
 
 interface FileProgress {
   done: boolean;
@@ -36,6 +28,7 @@ interface ActiveSession {
   target: string;
   files: git.ChangedFile[];
   targets: Targets;
+  alignments: Alignments;
   changes: LlmChanges;
   watcher: vscode.FileSystemWatcher;
 }
@@ -52,10 +45,6 @@ export class Session implements vscode.Disposable {
   private starting = false;
   private settingBase = false;
   private ending = false;
-  private readonly alignments = new Map<
-    string,
-    {version: number; alignment: Alignment}
-  >();
   private progressTimer: NodeJS.Timeout | undefined;
   private readonly activeChanged = new vscode.EventEmitter<boolean>();
   private readonly progressChanged = new vscode.EventEmitter<void>();
@@ -76,7 +65,7 @@ export class Session implements vscode.Disposable {
         }
       }),
       vscode.workspace.onDidCloseTextDocument(document =>
-        this.alignments.delete(document.uri.toString())
+        this.active?.alignments.forget(document)
       ),
     ];
   }
@@ -492,7 +481,7 @@ export class Session implements vscode.Disposable {
     );
   }
 
-  /** 열린 문서와 정답의 diff. 문서 version 과 커서 위치가 같으면 계산해 둔 것을 돌려준다. */
+  /** 열린 문서와 정답의 diff. position 은 커서 자리다. 세션 파일이 아니면 undefined. */
   alignDocument(
     document: vscode.TextDocument,
     position?: vscode.Position
@@ -501,37 +490,7 @@ export class Session implements vscode.Disposable {
     if (!this.active || !file) {
       return undefined;
     }
-    const key = document.uri.toString();
-    const cached = this.alignments.get(key);
-    const sameVersion = cached?.version === document.version;
-    const documentText = sameVersion
-      ? cached.alignment.documentText
-      : normalizeLineEndings(document.getText());
-    const cursor = position && findOffset(documentText, position);
-    if (sameVersion && cached.alignment.cursor === cursor) {
-      return cached.alignment;
-    }
-    const target = matchFinalNewline(
-      this.active.targets.readText(file.path),
-      documentText
-    );
-    const documentComments = sameVersion
-      ? cached.alignment.documentComments
-      : findCommentRanges(documentText, file.path);
-    const targetComments = sameVersion
-      ? cached.alignment.targetComments
-      : findCommentRanges(target, file.path);
-    const alignment = {
-      file,
-      documentText,
-      target,
-      operations: align(documentText, target, cursor),
-      cursor,
-      documentComments,
-      targetComments,
-    };
-    this.alignments.set(key, {version: document.version, alignment});
-    return alignment;
+    return this.active.alignments.alignDocument(file, document, position);
   }
 
   /** 열린 문서가 있으면 그 내용으로, 없으면 디스크 파일로 판정한다. */
@@ -556,41 +515,9 @@ export class Session implements vscode.Disposable {
     return !dirty && this.files.every(file => this.measureProgress(file).done);
   }
 
-  /** 열린 문서가 있으면 그 내용으로, 없으면 디스크 파일로 계산한 diff. */
+  /** 열린 문서가 있으면 그 내용으로, 없으면 디스크 파일로 계산한 diff. 세션이 없으면 undefined. */
   alignFile(file: git.ChangedFile): Alignment | undefined {
-    const uri = this.buildUri(file);
-    const document = this.findOpenDocument(uri);
-    return document ? this.alignDocument(document) : this.alignDisk(file, uri);
-  }
-
-  private alignDisk(
-    file: git.ChangedFile,
-    uri: vscode.Uri
-  ): Alignment | undefined {
-    if (!this.active) {
-      return undefined;
-    }
-    const text = existsSync(uri.fsPath) ? readFileSync(uri.fsPath, 'utf8') : '';
-    const documentText = normalizeLineEndings(stripByteOrderMark(text));
-    const target = matchFinalNewline(
-      this.active.targets.readText(file.path),
-      documentText
-    );
-    return {
-      file,
-      documentText,
-      target,
-      operations: align(documentText, target),
-      cursor: undefined,
-      documentComments: findCommentRanges(documentText, file.path),
-      targetComments: findCommentRanges(target, file.path),
-    };
-  }
-
-  private findOpenDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
-    return vscode.workspace.textDocuments.find(
-      document => document.uri.toString() === uri.toString()
-    );
+    return this.active?.alignments.alignFile(file, this.buildUri(file));
   }
 
   private open(
@@ -613,15 +540,22 @@ export class Session implements vscode.Disposable {
     watcher.onDidCreate(handleFileEvent);
     watcher.onDidChange(handleFileEvent);
     watcher.onDidDelete(handleFileEvent);
-    this.active = {repository, base, target, files, targets, changes, watcher};
-    this.alignments.clear();
+    this.active = {
+      repository,
+      base,
+      target,
+      files,
+      targets,
+      alignments: new Alignments(targets),
+      changes,
+      watcher,
+    };
     this.activeChanged.fire(true);
   }
 
   private close(): void {
     this.active?.watcher.dispose();
     this.active = undefined;
-    this.alignments.clear();
     this.activeChanged.fire(false);
   }
 
@@ -701,7 +635,7 @@ export class Session implements vscode.Disposable {
     const closedFiles: string[] = [];
     for (const file of unfinished) {
       const uri = this.buildUri(file);
-      const document = this.findOpenDocument(uri);
+      const document = findOpenDocument(uri);
       if (file.status === 'D') {
         edit.deleteFile(uri, {ignoreIfNotExists: true});
       } else if (document) {
