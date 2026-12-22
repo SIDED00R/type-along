@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import {REMAINING_RULER} from './mark_colors';
 import {judgePractice} from './practice';
 import {Session} from './session';
-import {findCoveredLines} from './untyped_lines';
+import {findCoveredLines} from './text_position';
 
 /** 따라 치는 편집기에서 칠 곳이 남은 줄의 여백에 막대를, 오른쪽 스크롤바에 눈금을 그린다. */
 export class SpotMarks implements vscode.Disposable {

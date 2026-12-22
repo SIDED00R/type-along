@@ -5,9 +5,9 @@ import * as vscode from 'vscode';
 
 import {
   align,
-  findOffset,
   matchFinalNewline,
   normalizeLineEndings,
+  stripByteOrderMark,
 } from './aligner';
 import {Alignment} from './alignment';
 import {findCommentRanges} from './comments';
@@ -16,7 +16,8 @@ import * as git from './git';
 import {LlmChanges} from './llm_changes';
 import {judgePractice} from './practice';
 import * as storage from './storage';
-import {stripByteOrderMark, Targets} from './targets';
+import {Targets} from './targets';
+import {findOffset} from './text_position';
 
 interface FileProgress {
   done: boolean;

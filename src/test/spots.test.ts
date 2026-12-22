@@ -1,17 +1,33 @@
 import * as assert from 'node:assert';
 
 import {align, Operation} from '../aligner';
-import {findCoveredLines, findUntypedRanges} from '../untyped_lines';
+import {findSpots, findUntypedRanges} from '../spots';
 
 const isAlwaysOptional = () => true;
 const isOnlyDeleteOptional = (operation: Operation) =>
   operation.kind === 'delete';
 
-suite('untyped_lines', () => {
+suite('spots', () => {
+  registerSpotTests();
   registerUntypedRangeTests();
   registerOptionalUntypedRangeTests();
-  registerCoveredLineTests();
 });
+
+function registerSpotTests(): void {
+  test('spots deleted line points to its start', () => {
+    const text = 'keep\nremove me\nkeep too\n';
+
+    const result = findSpots(text, align(text, 'keep\nkeep too\n'));
+
+    assert.deepStrictEqual(result, [5]);
+  });
+
+  test('spots whole line insert points to end of previous line', () => {
+    const result = findSpots('A\nB\n', align('A\nB\n', 'A\nNEW\nB\n'));
+
+    assert.deepStrictEqual(result, [1]);
+  });
+}
 
 function registerUntypedRangeTests(): void {
   test('untyped ranges typo inside line gives empty range at typo', () => {
@@ -58,41 +74,5 @@ function registerOptionalUntypedRangeTests(): void {
     );
 
     assert.deepStrictEqual(ranges, [[4, 5]]);
-  });
-}
-
-function registerCoveredLineTests(): void {
-  test('covered lines empty range returns line holding it', () => {
-    assert.deepStrictEqual(findCoveredLines('ab\ncd\nef\n', [[3, 3]]), [1]);
-  });
-
-  test('covered lines lone newline range returns line it ends', () => {
-    assert.deepStrictEqual(findCoveredLines('ab\ncd\nef\n', [[2, 3]]), [0]);
-  });
-
-  test('covered lines range starting with mid line newline skips that line', () => {
-    assert.deepStrictEqual(findCoveredLines('ab\ncd\nef\n', [[2, 5]]), [1]);
-  });
-
-  test('covered lines range ending with newline does not count next line', () => {
-    assert.deepStrictEqual(findCoveredLines('ab\ncd\nef\n', [[3, 9]]), [1, 2]);
-  });
-
-  test('covered lines unordered ranges returns ascending lines', () => {
-    assert.deepStrictEqual(
-      findCoveredLines('ab\ncd\nef\n', [
-        [6, 9],
-        [0, 1],
-      ]),
-      [0, 2]
-    );
-  });
-
-  test('covered lines range starting with blank line at line start counts that line', () => {
-    assert.deepStrictEqual(findCoveredLines('a\n\n\nb\n', [[2, 4]]), [1, 2]);
-  });
-
-  test('covered lines range starting at file start blank line counts that line', () => {
-    assert.deepStrictEqual(findCoveredLines('\n\nx\n', [[0, 2]]), [0, 1]);
   });
 }

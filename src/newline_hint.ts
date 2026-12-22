@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import {findGhost} from './aligner';
+import {findGhost} from './ghost_text';
 import {Session} from './session';
 
 /**

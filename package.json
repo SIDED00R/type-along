@@ -159,7 +159,7 @@
     "pretest": "npm run compile && npm run lint",
     "format": "prettier --write .",
     "lint": "eslint src --max-warnings 0 && prettier --check .",
-    "test:unit": "mocha --ui tdd out/test/aligner.test.js out/test/git.test.js out/test/folders.test.js out/test/comments.test.js out/test/untyped_lines.test.js",
+    "test:unit": "mocha --ui tdd out/test/aligner.test.js out/test/ghost_text.test.js out/test/spots.test.js out/test/text_position.test.js out/test/git.test.js out/test/folders.test.js out/test/comments.test.js out/test/practice.test.js",
     "test": "npm run test:unit && vscode-test"
   },
   "devDependencies": {

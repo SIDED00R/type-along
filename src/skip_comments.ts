@@ -1,4 +1,5 @@
-import {Operation, OptionalEdit} from './aligner';
+import {Operation} from './aligner';
+import {OptionalEdit} from './spots';
 
 type Range = [number, number];
 

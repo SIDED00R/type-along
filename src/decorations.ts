@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 
-import {findPosition} from './aligner';
 import {judgePractice} from './practice';
 import {Session} from './session';
+import {findPosition} from './text_position';
 
 const RED_BACKGROUND = 'rgba(255, 72, 72, 0.35)';
 const RED_RULER = 'rgba(255, 72, 72, 0.8)';

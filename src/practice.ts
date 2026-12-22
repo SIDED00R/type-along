@@ -1,4 +1,4 @@
-import {findSpots, listDeleteRanges, Operation, OptionalEdit} from './aligner';
+import {Operation} from './aligner';
 import type {Alignment} from './alignment';
 import {
   buildCommentOnlyEdit,
@@ -6,7 +6,12 @@ import {
   isSameCode,
   subtractComments,
 } from './skip_comments';
-import {findUntypedRanges} from './untyped_lines';
+import {
+  findSpots,
+  findUntypedRanges,
+  listDeleteRanges,
+  OptionalEdit,
+} from './spots';
 
 type Range = [number, number];
 
