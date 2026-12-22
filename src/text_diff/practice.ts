@@ -11,8 +11,7 @@ import {
   listDeleteRanges,
   OptionalEdit,
 } from './spots';
-
-type Range = [number, number];
+import {Range} from './text_position';
 
 /** 한 파일을 따라 치는 상태. */
 export interface Practice {

@@ -3,7 +3,8 @@ interface Position {
   character: number;
 }
 
-type Range = [number, number];
+/** 텍스트의 [시작, 끝) 글자 위치. */
+export type Range = [number, number];
 
 export function findPosition(text: string, offset: number): Position {
   let line = 0;

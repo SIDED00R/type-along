@@ -1,12 +1,11 @@
 import {Operation} from './aligner';
+import {Range} from './text_position';
 
 /** 칠 곳으로 세지 않을 조각인지 가린다. targetStart 는 그 조각이 시작하는 정답 위치다. */
 export type OptionalEdit = (
   operation: Operation,
   targetStart: number
 ) => boolean;
-
-type Range = [number, number];
 
 /**
  * 아직 칠 곳의 문서 위치 목록. 붙어 있는 delete 와 insert 는 한 곳으로 센다.
@@ -62,12 +61,10 @@ export function findNextSpot(
 }
 
 /** 빨갛게 칠할 문서 범위. 정답에 없는 글자다. */
-export function listDeleteRanges(
-  operations: Operation[]
-): Array<[number, number]> {
+export function listDeleteRanges(operations: Operation[]): Range[] {
   return operations.flatMap(operation =>
     operation.kind === 'delete'
-      ? [[operation.start, operation.end] as [number, number]]
+      ? [[operation.start, operation.end] as Range]
       : []
   );
 }

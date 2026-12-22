@@ -1,5 +1,7 @@
 import * as path from 'node:path';
 
+import {Range} from './text_position';
+
 /** 한 언어의 주석과 문자열 문법. 문자열 안의 주석 기호는 주석이 아니다. */
 interface Syntax {
   line: string[];
@@ -141,17 +143,14 @@ const REGULAR_EXPRESSION_KEYWORDS =
  * text 안 주석의 [시작, 끝) 범위들. 줄 주석은 줄바꿈 앞까지이고, 닫히지 않은 블록 주석은 주석이 아니다.
  * 문법은 파일 확장자(없으면 파일 이름)로 고르고, 모르는 파일이면 빈 배열이다.
  */
-export function findCommentRanges(
-  text: string,
-  filePath: string
-): Array<[number, number]> {
+export function findCommentRanges(text: string, filePath: string): Range[] {
   const syntax =
     SYNTAX_BY_EXTENSION[path.extname(filePath).toLowerCase()] ??
     SYNTAX_BY_NAME[path.basename(filePath).toLowerCase()];
   if (!syntax) {
     return [];
   }
-  const ranges: Array<[number, number]> = [];
+  const ranges: Range[] = [];
   let depth = 0;
   let position = 0;
   while (position < text.length) {
@@ -194,7 +193,7 @@ function skipNonCode(
   text: string,
   position: number,
   syntax: Syntax
-): {next: number; comment?: [number, number]} | undefined {
+): {next: number; comment?: Range} | undefined {
   const block = syntax.block.find(([open]) => text.startsWith(open, position));
   if (block) {
     const close = text.indexOf(block[1], position + block[0].length);
@@ -234,7 +233,7 @@ function scanString(
   quote: string,
   syntax: Syntax,
   depth: number
-): {end: number; docstring?: [number, number]} {
+): {end: number; docstring?: Range} {
   const triple =
     syntax.tripleQuotes !== undefined &&
     text.startsWith(quote.repeat(3), position);

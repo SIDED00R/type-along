@@ -25,7 +25,7 @@ export function normalizeLineEndings(text: string): string {
 
 /** 맨 앞 UTF-8 BOM(U+FEFF)을 뗀다. VS Code 문서 텍스트에는 BOM 이 없다. */
 export function stripByteOrderMark(text: string): string {
-  return text.startsWith('﻿') ? text.slice(1) : text;
+  return text.startsWith('\uFEFF') ? text.slice(1) : text;
 }
 
 /**

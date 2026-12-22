@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 
 import {Alignment} from '../session/alignment';
 import {Session} from '../session/session';
-import {findGhost} from '../text_diff/ghost_text';
+import {findGhost, Ghost} from '../text_diff/ghost_text';
 import {findPosition} from '../text_diff/text_position';
 
 /** 커서 자리에 다음 칠 코드를 회색 글자로 띄운다. */
@@ -82,9 +82,7 @@ export class NewlineHint implements vscode.Disposable {
  * 커서 자리의 회색 글자. 커서 줄 뒤로 보일 줄 수는 typeAlong.ghostLines 설정을 따른다.
  * 보여 줄 글자가 없거나 커서 없이 계산한 alignment 면 undefined.
  */
-function findConfiguredGhost(
-  alignment: Alignment
-): ReturnType<typeof findGhost> {
+function findConfiguredGhost(alignment: Alignment): Ghost | undefined {
   if (alignment.cursor === undefined) {
     return undefined;
   }

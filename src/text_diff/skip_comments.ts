@@ -1,7 +1,6 @@
 import {Operation} from './aligner';
 import {OptionalEdit} from './spots';
-
-type Range = [number, number];
+import {Range} from './text_position';
 
 /** ranges 에서 comments 와 겹치는 부분을 뺀 범위들. comments 는 시작 위치 순이어야 한다. */
 export function subtractComments(ranges: Range[], comments: Range[]): Range[] {
