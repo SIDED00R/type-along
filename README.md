@@ -7,8 +7,8 @@
 텍스트 파일이면 언어와 상관없이 쓸 수 있고, git 저장소가 아닌 폴더에서도 쓸 수 있습니다. PC에 git은 설치돼 있어야 합니다.
 
 ```sh
-npm install && npx @vscode/vsce package
-code --install-extension type-along-0.3.0.vsix
+npm install && npx @vscode/vsce package --out type-along.vsix
+code --install-extension type-along.vsix
 ```
 
 ## 쓰는 법
