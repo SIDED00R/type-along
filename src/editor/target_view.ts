@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 
-import {formatErrorMessage} from './error_message';
-import {ChangedFile} from './git';
-import {Session} from './session';
+import {formatErrorMessage} from '../error_message';
+import {ChangedFile} from '../repository/git';
+import {Session} from '../session/session';
 
 const SCHEME = 'type-along-target';
 /** 탭 이름에 붙여 따라 치는 파일과 구별한다. */

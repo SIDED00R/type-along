@@ -1,8 +1,8 @@
 import * as assert from 'node:assert';
 
-import {align} from '../aligner';
-import {findCommentRanges} from '../comments';
-import {judgePractice, Practice} from '../practice';
+import {align} from '../text_diff/aligner';
+import {findCommentRanges} from '../text_diff/comments';
+import {judgePractice, Practice} from '../text_diff/practice';
 
 function judgePython(text: string, target: string): Practice {
   return judgePractice({

@@ -2,8 +2,8 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import {ChangedFile, ChangeStatus, LABEL_BY_STATUS} from './git';
-import {Session} from './session';
+import {ChangedFile, ChangeStatus, LABEL_BY_STATUS} from '../repository/git';
+import {Session} from '../session/session';
 
 const ICON_BY_STATUS: Record<ChangeStatus, vscode.ThemeIcon> = {
   A: new vscode.ThemeIcon(

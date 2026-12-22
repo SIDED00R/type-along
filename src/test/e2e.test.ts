@@ -12,7 +12,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import type {TypeAlongApi} from '../extension';
-import {Session} from '../session';
+import {Session} from '../session/session';
 
 const ROOT = vscode.workspace.workspaceFolders![0].uri.fsPath;
 

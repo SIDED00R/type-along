@@ -1,5 +1,4 @@
 import {Operation} from './aligner';
-import type {Alignment} from './alignment';
 import {
   buildCommentOnlyEdit,
   findCommentZones,
@@ -26,14 +25,14 @@ export interface Practice {
   pending: Range[];
 }
 
-type PracticeInput = Pick<
-  Alignment,
-  | 'documentText'
-  | 'target'
-  | 'operations'
-  | 'documentComments'
-  | 'targetComments'
->;
+/** session 폴더를 import 하지 않도록 Alignment 에서 쓰는 필드만 적는다. */
+interface PracticeInput {
+  documentText: string;
+  target: string;
+  operations: Operation[];
+  documentComments: Range[];
+  targetComments: Range[];
+}
 
 const practiceByInput = new WeakMap<PracticeInput, Practice>();
 

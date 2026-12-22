@@ -5,8 +5,8 @@ import {
   findTargetOffset,
   matchFinalNewline,
   normalizeLineEndings,
-} from '../aligner';
-import {listDeleteRanges} from '../spots';
+} from '../text_diff/aligner';
+import {listDeleteRanges} from '../text_diff/spots';
 
 const MAIN_PYTHON = `from calc import add, average
 

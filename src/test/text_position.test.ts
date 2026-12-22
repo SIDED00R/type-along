@@ -1,6 +1,6 @@
 import * as assert from 'node:assert';
 
-import {findCoveredLines} from '../text_position';
+import {findCoveredLines} from '../text_diff/text_position';
 
 suite('text_position', () => {
   registerCoveredLineTests();

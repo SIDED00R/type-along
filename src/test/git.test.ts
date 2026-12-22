@@ -18,7 +18,7 @@ import {
   resolveCommit,
   restoreWorkingTree,
   snapshotWorkingTree,
-} from '../git';
+} from '../repository/git';
 
 interface OutsideSnapshot {
   root: string;

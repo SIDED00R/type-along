@@ -1,17 +1,17 @@
 import * as vscode from 'vscode';
 
-import {ChangedFile} from './git';
+import {ChangedFile} from '../repository/git';
+import {Session} from '../session/session';
+import {judgePractice} from '../text_diff/practice';
+import {findUntypedRanges} from '../text_diff/spots';
+import {findCoveredLines} from '../text_diff/text_position';
 import {
   DONE_BACKGROUND,
   DONE_RULER,
   REMAINING_BACKGROUND,
   REMAINING_RULER,
 } from './mark_colors';
-import {judgePractice} from './practice';
-import {Session} from './session';
-import {findUntypedRanges} from './spots';
 import {readPracticePath} from './target_view';
-import {findCoveredLines} from './text_position';
 
 /** LLM 버전의 줄 번호들. */
 interface TargetLines {

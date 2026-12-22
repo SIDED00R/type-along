@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
 
-import {findTargetOffset} from './aligner';
-import {Session} from './session';
+import {Session} from '../session/session';
+import {findTargetOffset} from '../text_diff/aligner';
+import {findOffset, findPosition} from '../text_diff/text_position';
 import {findTargetEditor} from './target_view';
-import {findOffset, findPosition} from './text_position';
 
 /**
  * 따라 치는 편집기의 커서 자리에 해당하는 정답 줄이 옆 창 LLM 버전에서도 화면의 같은 높이에 오도록 옆 창을 스크롤한다.

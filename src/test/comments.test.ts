@@ -1,6 +1,6 @@
 import * as assert from 'node:assert';
 
-import {findCommentRanges} from '../comments';
+import {findCommentRanges} from '../text_diff/comments';
 
 function readComments(text: string, file: string): string[] {
   return findCommentRanges(text, file).map(([start, end]) =>

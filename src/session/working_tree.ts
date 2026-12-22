@@ -3,11 +3,11 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import {formatErrorMessage} from '../error_message';
+import {isWithin} from '../repository/folders';
+import * as git from '../repository/git';
+import * as storage from '../repository/storage';
 import {findOpenDocument} from './alignment';
-import {formatErrorMessage} from './error_message';
-import {isWithin} from './folders';
-import * as git from './git';
-import * as storage from './storage';
 import {Targets} from './targets';
 
 /** root 안에 저장 안 된 문서가 있으면 알리고 false 를 돌려준다. 스냅샷은 디스크 내용으로 만들기 때문이다. */

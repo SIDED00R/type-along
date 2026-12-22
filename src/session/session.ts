@@ -3,13 +3,16 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import {formatErrorMessage} from '../error_message';
+import * as git from '../repository/git';
+import {
+  chooseRepository,
+  findRepositories,
+} from '../repository/repository_choice';
+import * as storage from '../repository/storage';
+import {judgePractice} from '../text_diff/practice';
 import {Alignment, Alignments} from './alignment';
-import {formatErrorMessage} from './error_message';
-import * as git from './git';
 import {LlmChanges} from './llm_changes';
-import {judgePractice} from './practice';
-import {chooseRepository, findRepositories} from './repository_choice';
-import * as storage from './storage';
 import {Targets} from './targets';
 import {
   fillWithTarget,

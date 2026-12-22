@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 
-import {findNextWord} from './ghost_text';
-import {Session} from './session';
-import {findPosition} from './text_position';
+import {Session} from '../session/session';
+import {findNextWord} from '../text_diff/ghost_text';
+import {findPosition} from '../text_diff/text_position';
 
 /** 따라칠 파일에서 정답의 다음 단어 하나를 자동완성 목록에 골라 둔 항목으로 내놓는다. */
 export class NextWordCompletion implements vscode.CompletionItemProvider {

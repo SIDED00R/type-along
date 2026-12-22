@@ -1,7 +1,7 @@
 import * as assert from 'node:assert';
 
-import {align} from '../aligner';
-import {findGhost, findNextWord} from '../ghost_text';
+import {align} from '../text_diff/aligner';
+import {findGhost, findNextWord} from '../text_diff/ghost_text';
 
 const GO_FILE = `package main
 

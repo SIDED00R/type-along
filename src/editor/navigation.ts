@@ -2,11 +2,11 @@ import {existsSync} from 'node:fs';
 
 import * as vscode from 'vscode';
 
-import {judgePractice} from './practice';
-import {Session} from './session';
-import {findNextSpot} from './spots';
+import {Session} from '../session/session';
+import {judgePractice} from '../text_diff/practice';
+import {findNextSpot} from '../text_diff/spots';
+import {findPosition} from '../text_diff/text_position';
 import {readPracticePath} from './target_view';
-import {findPosition} from './text_position';
 
 /**
  * 목록에서 고른 파일을 열고 첫 칠 곳으로 커서를 옮긴다. 지운 파일이 아니면 LLM 버전을 옆 창에 연다.

@@ -2,17 +2,17 @@ import {existsSync, readFileSync} from 'node:fs';
 
 import * as vscode from 'vscode';
 
+import {ChangedFile} from '../repository/git';
 import {
   align,
   matchFinalNewline,
   normalizeLineEndings,
   Operation,
   stripByteOrderMark,
-} from './aligner';
-import {findCommentRanges} from './comments';
-import {ChangedFile} from './git';
+} from '../text_diff/aligner';
+import {findCommentRanges} from '../text_diff/comments';
+import {findOffset} from '../text_diff/text_position';
 import {Targets} from './targets';
-import {findOffset} from './text_position';
 
 export interface Alignment {
   file: ChangedFile;

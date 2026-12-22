@@ -1,5 +1,5 @@
-import {normalizeLineEndings, stripByteOrderMark} from './aligner';
-import {ChangedFile, readFile, Repository} from './git';
+import {ChangedFile, readFile, Repository} from '../repository/git';
+import {normalizeLineEndings, stripByteOrderMark} from '../text_diff/aligner';
 
 /** 세션 파일별 정답(LLM 버전) 텍스트. BOM 을 떼고 줄바꿈은 LF 로 맞춘다. 삭제된 파일의 정답은 빈 문자열이다. */
 export class Targets {

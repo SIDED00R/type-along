@@ -1,9 +1,9 @@
 import * as vscode from 'vscode';
 
-import {Alignment} from './alignment';
-import {findGhost} from './ghost_text';
-import {Session} from './session';
-import {findPosition} from './text_position';
+import {Alignment} from '../session/alignment';
+import {Session} from '../session/session';
+import {findGhost} from '../text_diff/ghost_text';
+import {findPosition} from '../text_diff/text_position';
 
 /** 커서 자리에 다음 칠 코드를 회색 글자로 띄운다. */
 export class GhostProvider implements vscode.InlineCompletionItemProvider {

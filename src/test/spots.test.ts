@@ -1,7 +1,7 @@
 import * as assert from 'node:assert';
 
-import {align, Operation} from '../aligner';
-import {findSpots, findUntypedRanges} from '../spots';
+import {align, Operation} from '../text_diff/aligner';
+import {findSpots, findUntypedRanges} from '../text_diff/spots';
 
 const isAlwaysOptional = () => true;
 const isOnlyDeleteOptional = (operation: Operation) =>

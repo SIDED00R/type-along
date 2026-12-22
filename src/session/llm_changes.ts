@@ -1,13 +1,13 @@
+import {ChangedFile, readFile, Repository} from '../repository/git';
 import {
   align,
   matchFinalNewline,
   normalizeLineEndings,
   stripByteOrderMark,
-} from './aligner';
-import {ChangedFile, readFile, Repository} from './git';
-import {findUntypedRanges} from './spots';
+} from '../text_diff/aligner';
+import {findUntypedRanges} from '../text_diff/spots';
+import {findCoveredLines} from '../text_diff/text_position';
 import {Targets} from './targets';
-import {findCoveredLines} from './text_position';
 
 /** 세션 파일별로 LLM 이 기준점에서 바꾼 정답 줄. */
 export class LlmChanges {
